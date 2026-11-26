@@ -70,6 +70,8 @@ qs_module_pch(quickshell-macos SET large)
 
 target_link_libraries(quickshell PRIVATE quickshell-macosplugin quickshell-macos-init)
 
+add_subdirectory(compat)
+
 if (AEROSPACE_effective)
 	add_subdirectory(aerospace)
 endif()

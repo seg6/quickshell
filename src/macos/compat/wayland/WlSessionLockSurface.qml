@@ -1,0 +1,3 @@
+import Quickshell.Macos
+
+MacSessionLockSurface {}

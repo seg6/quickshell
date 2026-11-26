@@ -1,6 +1,7 @@
 ## New Features
 
 - Added initial macOS support: Quickshell builds on macOS and `PanelWindow` has a Cocoa backend.
+- Added macOS modules under the names of their Linux counterparts (`Quickshell.Wayland`, `Quickshell.Services.Pipewire`, `UPower`, `Mpris`, `SystemTray`, `Notifications` and `Quickshell.Bluetooth`), so configurations written for Linux need fewer changes.
 - Added `MacPanel`, an attached object for macOS specific panel properties, and `MacScreen`.
 - Quickshell is built as a signed app bundle on macOS.
 - Added macOS services to `Quickshell.Macos`: `MacAudio`, `MacPower`, `MacMedia`, `IdleMonitor`, `IdleInhibitor` and `GlobalShortcut`.
