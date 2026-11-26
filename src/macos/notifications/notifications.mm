@@ -143,7 +143,7 @@ MacNotificationServer::MacNotificationServer(QObject* parent): QObject(parent) {
 
 	// The store may only become readable later, when the user allows it, and
 	// the watcher misses changes while the write-ahead log is being replaced.
-	this->pollTimer.setInterval(5000);
+	this->pollTimer.setInterval(2000);
 	QObject::connect(&this->pollTimer, &QTimer::timeout, this, &MacNotificationServer::check);
 	this->pollTimer.start();
 
