@@ -3,5 +3,6 @@ description = "macOS specific Quickshell types"
 headers = [
 	"panel_window.hpp",
 	"screen.hpp",
+	"audio/audio.hpp",
 ]
 -----
