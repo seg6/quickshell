@@ -17,15 +17,20 @@ qt_add_qml_module(quickshell-widgets
 		ClippingWrapperRectangleInternal.qml
 )
 
+# Qt Quick renders with Metal on macOS, so the shaders need an MSL variant there.
+if (NOT APPLE)
+	set(QS_SHADER_NOMSL NOMSL)
+endif()
+
 qt6_add_shaders(quickshell-widgets "widgets-cliprect"
-	NOHLSL NOMSL BATCHABLE PRECOMPILE OPTIMIZED QUIET
+	NOHLSL ${QS_SHADER_NOMSL} BATCHABLE PRECOMPILE OPTIMIZED QUIET
 	PREFIX "/Quickshell/Widgets"
 	FILES shaders/cliprect.frag
 	OUTPUTS shaders/cliprect.frag.qsb
 )
 
 qt6_add_shaders(quickshell-widgets "widgets-cliprect-ub"
-	NOHLSL NOMSL BATCHABLE PRECOMPILE OPTIMIZED QUIET
+	NOHLSL ${QS_SHADER_NOMSL} BATCHABLE PRECOMPILE OPTIMIZED QUIET
 	PREFIX "/Quickshell/Widgets"
 	FILES shaders/cliprect.frag
 	OUTPUTS shaders/cliprect-ub.frag.qsb
