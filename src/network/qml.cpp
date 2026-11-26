@@ -10,7 +10,12 @@
 #include "../core/logcat.hpp"
 #include "device.hpp"
 #include "enums.hpp"
+#ifdef QS_NETWORK_NM
 #include "nm/backend.hpp"
+#endif
+#ifdef QS_NETWORK_MACOS
+#include "macos/backend.hpp"
+#endif
 
 namespace qs::network {
 
@@ -19,6 +24,26 @@ QS_LOGGING_CATEGORY(logNetwork, "quickshell.network", QtWarningMsg);
 } // namespace
 
 Networking::Networking(QObject* parent): QObject(parent) {
+#ifdef QS_NETWORK_MACOS
+	{
+		auto* mac = new MacNetworkBackend(this);
+		// clang-format off
+		QObject::connect(mac, &MacNetworkBackend::deviceAdded, this, &Networking::deviceAdded);
+		QObject::connect(mac, &MacNetworkBackend::deviceRemoved, this, &Networking::deviceRemoved);
+		QObject::connect(this, &Networking::requestSetWifiEnabled, mac, &MacNetworkBackend::setWifiEnabled);
+		this->bindableWifiEnabled().setBinding([mac]() { return mac->bWifiEnabled.value(); });
+		this->bindableWifiHardwareEnabled().setBinding([mac]() { return mac->bWifiHardwareEnabled.value(); });
+		this->bindableConnectivity().setBinding([mac]() { return mac->bConnectivity.value(); });
+		// clang-format on
+
+		this->mBackend = mac;
+		this->mBackendType = NetworkBackendType::Macos;
+		mac->start();
+		return;
+	}
+#endif
+
+#ifdef QS_NETWORK_NM
 	// Try to create the NetworkManager backend and bind to it.
 	auto* nm = new NetworkManager(this);
 	if (nm->isAvailable()) {
@@ -41,6 +66,7 @@ Networking::Networking(QObject* parent): QObject(parent) {
 	} else {
 		delete nm;
 	}
+#endif
 	qCCritical(logNetwork) << "Network will not work. Could not find an available backend.";
 }
 

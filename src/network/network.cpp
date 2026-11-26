@@ -9,7 +9,11 @@
 
 #include "../core/logcat.hpp"
 #include "enums.hpp"
+#ifdef QS_NETWORK_NM
 #include "nm/settings.hpp"
+#else
+#include "settings_stub.hpp"
+#endif
 
 namespace qs::network {
 
