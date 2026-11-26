@@ -5,6 +5,10 @@
 - Quickshell is built as a signed app bundle on macOS.
 - Added macOS services to `Quickshell.Macos`: `MacAudio`, `MacPower`, `MacMedia`, `IdleMonitor`, `IdleInhibitor` and `GlobalShortcut`.
 - Added `Quickshell.AeroSpace`, and an AeroSpace backend for `Quickshell.WindowManager`.
+- Added a native spaces backend for `Quickshell.WindowManager` on macOS, used when AeroSpace is not running.
+- Added more macOS types to `Quickshell.Macos`: `MacSessionLock`, `MacKiosk`, `ToplevelManager`, `MacBluetooth`, `MacSystemTray`, `BackgroundEffect` and `ScreencopyView`.
+- `Quickshell.Services.Pam` works on macOS.
+- `Quickshell.Networking` has a macOS backend and no longer requires NetworkManager, which is now the `NETWORK_NM` build option.
 - `DesktopEntries` lists application bundles on macOS, and icons resolve to application icons.
 
 ## Other Changes
