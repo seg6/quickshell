@@ -12,5 +12,6 @@ headers = [
 	"toplevel/toplevel.hpp",
 	"bluetooth/bluetooth.hpp",
 	"blur/blur.hpp",
+	"tray/tray.hpp",
 ]
 -----
