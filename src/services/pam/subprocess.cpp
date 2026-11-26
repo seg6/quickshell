@@ -1,22 +1,117 @@
 #include "subprocess.hpp"
 #include <array>
+#include <cstdio>
 #include <ostream>
 #include <string>
+#include <vector>
 
 #include <qlogging.h>
 #include <qloggingcategory.h>
 #include <qstring.h>
 #include <sched.h>
-#ifdef __FreeBSD__
+#if defined(__FreeBSD__) || defined(__APPLE__)
 #include <security/pam_types.h>
 #else
 #include <security/_pam_types.h>
 #endif
 #include <security/pam_appl.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <cstdlib>
+
+#include <mach-o/dyld.h>
+#include <spawn.h>
+
+extern char** environ; // NOLINT
+#endif
 
 #include "conversation.hpp"
 #include "ipc.hpp"
+
+#ifdef __APPLE__
+namespace {
+
+constexpr const char* HELPER_FDS_ENV = "__QUICKSHELL_PAM_FDS";
+constexpr const char* HELPER_CONFIG_ENV = "__QUICKSHELL_PAM_CONFIG";
+constexpr const char* HELPER_USER_ENV = "__QUICKSHELL_PAM_USER";
+constexpr const char* HELPER_LOG_ENV = "__QUICKSHELL_PAM_LOG";
+
+// On macOS the conversation runs in a fresh copy of this executable, as PAM
+// modules there use system frameworks that do not survive fork() without exec().
+// This runs before main() and takes over the process when it is that copy.
+[[gnu::constructor]] void runHelperIfRequested() {
+	const auto* fds = getenv(HELPER_FDS_ENV); // NOLINT
+	if (fds == nullptr) return;
+
+	auto fdIn = -1;
+	auto fdOut = -1;
+	if (sscanf(fds, "%d,%d", &fdIn, &fdOut) != 2) _exit(1); // NOLINT
+
+	const auto* config = getenv(HELPER_CONFIG_ENV); // NOLINT
+	const auto* user = getenv(HELPER_USER_ENV);     // NOLINT
+	auto log = getenv(HELPER_LOG_ENV) != nullptr;   // NOLINT
+	if (config == nullptr || user == nullptr) _exit(1);
+
+	{
+		auto subprocess = PamSubprocess(log, fdIn, fdOut);
+		auto code = subprocess.exec("", config, user);
+		subprocess.sendCode(code);
+	}
+
+	_exit(0);
+}
+
+pid_t spawnHelper(PamIpcPipes* pipes, const QString& config, const QString& user, bool log) {
+	auto toSubprocess = std::array<int, 2>();
+	auto fromSubprocess = std::array<int, 2>();
+
+	if (pipe(toSubprocess.data()) == -1 || pipe(fromSubprocess.data()) == -1) return 0;
+
+	auto path = std::array<char, 4096>();
+	auto pathSize = static_cast<uint32_t>(path.size());
+	if (_NSGetExecutablePath(path.data(), &pathSize) != 0) return 0;
+
+	// The helper's environment is this one plus its instructions.
+	auto env = std::vector<std::string>();
+	for (auto** entry = environ; *entry != nullptr; ++entry) env.emplace_back(*entry); // NOLINT
+	env.push_back(
+	    std::string(HELPER_FDS_ENV) + "=" + std::to_string(toSubprocess[0]) + ","
+	    + std::to_string(fromSubprocess[1])
+	);
+	env.push_back(std::string(HELPER_CONFIG_ENV) + "=" + config.toStdString());
+	env.push_back(std::string(HELPER_USER_ENV) + "=" + user.toStdString());
+	if (log) env.push_back(std::string(HELPER_LOG_ENV) + "=1");
+
+	auto envp = std::vector<char*>();
+	for (auto& entry: env) envp.push_back(entry.data());
+	envp.push_back(nullptr);
+
+	posix_spawn_file_actions_t actions;
+	posix_spawn_file_actions_init(&actions);
+	posix_spawn_file_actions_addclose(&actions, toSubprocess[1]);
+	posix_spawn_file_actions_addclose(&actions, fromSubprocess[0]);
+
+	char* argv[] = {path.data(), nullptr}; // NOLINT
+	pid_t pid = 0;
+	auto result = posix_spawn(&pid, path.data(), &actions, nullptr, argv, envp.data()); // NOLINT
+	posix_spawn_file_actions_destroy(&actions);
+
+	close(toSubprocess[0]);
+	close(fromSubprocess[1]);
+
+	if (result != 0) {
+		close(toSubprocess[1]);
+		close(fromSubprocess[0]);
+		return -1;
+	}
+
+	pipes->fdIn = fromSubprocess[0];
+	pipes->fdOut = toSubprocess[1];
+	return pid;
+}
+
+} // namespace
+#endif
 
 pid_t PamConversation::createSubprocess(
     PamIpcPipes* pipes,
@@ -24,6 +119,10 @@ pid_t PamConversation::createSubprocess(
     const QString& config,
     const QString& user
 ) {
+#ifdef __APPLE__
+	(void) configDir;
+	return spawnHelper(pipes, config, user, logPam().isDebugEnabled());
+#else
 	auto toSubprocess = std::array<int, 2>();
 	auto fromSubprocess = std::array<int, 2>();
 
@@ -72,6 +171,7 @@ pid_t PamConversation::createSubprocess(
 	}
 
 	return -1; // should never happen but lint
+#endif
 }
 
 PamIpcExitCode PamSubprocess::exec(const char* configDir, const char* config, const char* user) {
@@ -87,7 +187,8 @@ PamIpcExitCode PamSubprocess::exec(const char* configDir, const char* config, co
 	logIf(this->log) << "Starting pam session for user \"" << user << "\" with config \"" << config
 	                 << "\" in dir \"" << configDir << "\"" << std::endl;
 
-#ifdef __FreeBSD__
+#if defined(__FreeBSD__) || defined(__APPLE__)
+	// OpenPAM cannot be pointed at another configuration directory.
 	auto result = pam_start(config, user, &conv, &handle);
 #else
 	auto result = pam_start_confdir(config, user, &conv, configDir, &handle);
