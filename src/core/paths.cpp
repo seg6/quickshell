@@ -7,7 +7,10 @@
 #include <fcntl.h>
 #include <qcontainerfwd.h>
 #include <qdatastream.h>
+#include <qdatetime.h>
 #include <qdir.h>
+#include <qfile.h>
+#include <qfileinfo.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
 #include <qstandardpaths.h>
@@ -387,6 +390,41 @@ void QsPaths::createLock() {
 		qCCritical(
 		    logPaths
 		) << "Could not create instance lock, as the instance runtime directory could not be created.";
+	}
+}
+
+void QsPaths::pruneDeadInstances() {
+	auto* runDir = this->baseRunDir();
+	if (!runDir) return;
+
+	auto byId = QDir(runDir->filePath("by-id"));
+	auto cutoff = QDateTime::currentDateTime().addDays(-1);
+
+	for (auto& entry: byId.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+		auto path = byId.filePath(entry);
+		auto lockInfo = QFileInfo(QDir(path).filePath("instance.lock"));
+
+		// No lock file means the instance may still be starting.
+		if (!lockInfo.exists() || lockInfo.lastModified() > cutoff) continue;
+
+		InstanceLockInfo info;
+		if (!QsPaths::checkLock(path, &info, true) || info.pid != -1) continue;
+
+		qCDebug(logPaths) << "Removing runtime directory of dead instance at" << path;
+		QDir(path).removeRecursively();
+	}
+
+	auto removeDangling = [](const QDir& dir) {
+		for (auto& entry: dir.entryInfoList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot)) {
+			if (entry.isSymLink() && !entry.exists()) QFile::remove(entry.absoluteFilePath());
+		}
+	};
+
+	removeDangling(QDir(runDir->filePath("by-pid")));
+
+	auto byShell = QDir(runDir->filePath("by-shell"));
+	for (auto& entry: byShell.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+		removeDangling(QDir(byShell.filePath(entry)));
 	}
 }
 

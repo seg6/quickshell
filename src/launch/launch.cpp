@@ -316,6 +316,11 @@ int launch(const LaunchArgs& args, char** argv) {
 	qs::ipc::IpcServer::start();
 	QsPaths::instance()->createLock();
 
+#ifdef __APPLE__
+	// The runtime directory lives under TMPDIR, which is not cleared at logout.
+	QsPaths::instance()->pruneDeadInstances();
+#endif
+
 	auto root = RootWrapper(args.configPath, shellId);
 	QGuiApplication::setQuitOnLastWindowClosed(false);
 

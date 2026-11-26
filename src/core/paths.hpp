@@ -42,6 +42,8 @@ public:
 	void linkRunDir();
 	void linkPathDir();
 	void createLock();
+	// Removes runtime directories of instances that died more than a day ago.
+	void pruneDeadInstances();
 
 	QDir shellDataDir();
 	QDir shellStateDir();
