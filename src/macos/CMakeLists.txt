@@ -39,3 +39,7 @@ target_link_libraries(quickshell-macos-init PRIVATE Qt::Quick Qt::Qml)
 qs_module_pch(quickshell-macos SET large)
 
 target_link_libraries(quickshell PRIVATE quickshell-macosplugin quickshell-macos-init)
+
+if (AEROSPACE_effective)
+	add_subdirectory(aerospace)
+endif()
