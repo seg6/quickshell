@@ -272,7 +272,7 @@ void PopupPositioner::reposition(PopupAnchor* anchor, QWindow* window, bool only
 
 	auto calcRemainingHeight = [&](int effectiveY) {
 		auto height = windowGeometry.height();
-		if (effectiveY < screenGeometry.left()) {
+		if (effectiveY < screenGeometry.top()) {
 			auto diff = screenGeometry.top() - effectiveY;
 			effectiveY = screenGeometry.top();
 			height -= diff;
