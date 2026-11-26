@@ -10,5 +10,6 @@ headers = [
 	"media/media.hpp",
 	"lock/kiosk.hpp",
 	"toplevel/toplevel.hpp",
+	"bluetooth/bluetooth.hpp",
 ]
 -----

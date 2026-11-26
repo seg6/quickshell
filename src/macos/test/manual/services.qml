@@ -13,6 +13,12 @@ ShellRoot {
 		battery.timeToFull, "health", battery.healthPercentage, "onBattery", MacPower.onBattery
 	)
 
+	Timer {
+		interval: 1000
+		running: true
+		onTriggered: console.log("bluetooth enabled", MacBluetooth.enabled, "paired", MacBluetooth.devices.values.length, "connected", MacBluetooth.devices.values.filter(d => d.connected).length)
+	}
+
 	IdleMonitor {
 		timeout: 2
 		onIsIdleChanged: console.log("idle", isIdle)
