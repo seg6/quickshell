@@ -33,6 +33,8 @@ enum Enum : quint8 {
 	AboveWindows = 2,
 	/// Above everything, including the menu bar and fullscreen windows.
 	Overlay = 3,
+	/// The level macOS reserves for covering the whole screen. See @@MacSessionLock.
+	Shield = 4,
 };
 Q_ENUM_NS(Enum);
 

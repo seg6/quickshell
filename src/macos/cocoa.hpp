@@ -18,6 +18,7 @@ enum class PanelLevel : quint8 {
 	BelowWindows,
 	AboveWindows,
 	Overlay,
+	Shield,
 };
 
 struct PanelOptions {
@@ -56,6 +57,11 @@ struct ScreenInfo {
 };
 
 ScreenInfo screenInfo(QScreen* screen);
+
+// Kiosk mode: this application comes to the front and the Dock, menu bar,
+// application switching and force quit are turned off until it is left again.
+// Returns whether the system accepted it.
+bool setKioskMode(bool enabled);
 
 // Counter the system increments whenever the clipboard's contents change.
 qint64 pasteboardChangeCount();

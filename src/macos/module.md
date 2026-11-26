@@ -8,5 +8,6 @@ headers = [
 	"idle/idle.hpp",
 	"shortcuts/shortcut.hpp",
 	"media/media.hpp",
+	"lock/kiosk.hpp",
 ]
 -----

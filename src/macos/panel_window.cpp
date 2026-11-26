@@ -227,6 +227,7 @@ void MacPanelWindow::updateNative() {
 	case MacPanelLevel::BelowWindows: level = qs::macos::PanelLevel::BelowWindows; break;
 	case MacPanelLevel::AboveWindows: level = qs::macos::PanelLevel::AboveWindows; break;
 	case MacPanelLevel::Overlay: level = qs::macos::PanelLevel::Overlay; break;
+	case MacPanelLevel::Shield: level = qs::macos::PanelLevel::Shield; break;
 	}
 
 	qs::macos::configurePanel(

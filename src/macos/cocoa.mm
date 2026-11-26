@@ -13,7 +13,7 @@ namespace {
 
 NSWindow* nativeWindow(QWindow* window) {
 	if (window == nullptr || window->handle() == nullptr) return nil;
-	auto* view = reinterpret_cast<NSView*>(window->winId()); // NOLINT
+	auto* view = (__bridge NSView*) reinterpret_cast<void*>(window->winId()); // NOLINT
 	return [view window];
 }
 
@@ -172,6 +172,7 @@ void configurePanel(QWindow* window, const PanelOptions& options) {
 		// Qt puts popups at the pop-up menu level, which must stay above their parent.
 		level = NSPopUpMenuWindowLevel - 1;
 		break;
+	case PanelLevel::Shield: level = CGShieldingWindowLevel(); break;
 	}
 
 	NSWindowCollectionBehavior behavior =
@@ -179,7 +180,7 @@ void configurePanel(QWindow* window, const PanelOptions& options) {
 
 	if (options.allSpaces) behavior |= NSWindowCollectionBehaviorCanJoinAllSpaces;
 
-	if (options.visibleInFullscreen || options.level == PanelLevel::Overlay) {
+	if (options.visibleInFullscreen || options.level >= PanelLevel::Overlay) {
 		behavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
 	} else {
 		behavior |= NSWindowCollectionBehaviorFullScreenNone;
@@ -280,6 +281,40 @@ ScreenInfo screenInfo(QScreen* screen) {
 	}
 
 	return info;
+}
+
+bool setKioskMode(bool enabled) {
+	static auto active = false; // NOLINT
+	if (enabled == active) return active;
+
+	if (enabled) {
+		// Presentation options only apply to a regular application that is in front.
+		[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+		[NSApp activateIgnoringOtherApps:YES];
+
+		NSApplicationPresentationOptions options = NSApplicationPresentationHideDock
+		                                         | NSApplicationPresentationHideMenuBar
+		                                         | NSApplicationPresentationDisableAppleMenu
+		                                         | NSApplicationPresentationDisableProcessSwitching
+		                                         | NSApplicationPresentationDisableForceQuit
+		                                         | NSApplicationPresentationDisableSessionTermination
+		                                         | NSApplicationPresentationDisableHideApplication;
+
+		@try {
+			[NSApp setPresentationOptions:options];
+			active = true;
+		} @catch (NSException* exception) {
+			// AppKit throws on combinations it does not allow.
+			active = false;
+		}
+	} else {
+		[NSApp setPresentationOptions:NSApplicationPresentationDefault];
+		[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+		active = false;
+		yieldFocus();
+	}
+
+	return active;
 }
 
 qint64 pasteboardChangeCount() { return [[NSPasteboard generalPasteboard] changeCount]; }

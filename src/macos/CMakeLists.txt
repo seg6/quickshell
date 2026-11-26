@@ -7,21 +7,30 @@ qt_add_library(quickshell-macos STATIC
 	idle/idle.cpp
 	shortcuts/shortcut.cpp
 	media/media.mm
+	lock/kiosk.cpp
 )
 
-set_source_files_properties(cocoa.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_AUTOMOC ON)
-set_source_files_properties(media/media.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+# Objective-C++ sources use automatic reference counting, so objects kept in
+# variables stay alive without manual retain and release calls.
+set_source_files_properties(cocoa.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_AUTOMOC ON COMPILE_OPTIONS -fobjc-arc)
+set_source_files_properties(media/media.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
+
+set_source_files_properties(lock/MacSessionLock.qml PROPERTIES QT_RESOURCE_ALIAS MacSessionLock.qml)
+set_source_files_properties(lock/MacSessionLockSurface.qml PROPERTIES QT_RESOURCE_ALIAS MacSessionLockSurface.qml)
 
 qt_add_qml_module(quickshell-macos
 	URI Quickshell.Macos
 	VERSION 0.1
 	DEPENDENCIES QtQuick
+	QML_FILES
+		lock/MacSessionLock.qml
+		lock/MacSessionLockSurface.qml
 )
 
 qs_add_module_deps_light(quickshell-macos quickshell-core quickshell-window)
 
 # The generated type registrations include headers by file name.
-target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media)
+target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media lock)
 
 install_qml_module(quickshell-macos)
 
