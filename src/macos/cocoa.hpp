@@ -51,7 +51,7 @@ void setBackgroundBlur(QWindow* window, int radius);
 // Limits mouse input to a region of the window without clipping its contents.
 // A null region accepts input everywhere.
 void setInputRegion(QWindow* window, const QRegion& region);
-void clearInputRegion(QWindow* window);
+void clearInputRegion(QWindow* window, bool ignoreMouse = false);
 
 struct ScreenInfo {
 	// Space taken at each edge by the camera housing and rounded corners.

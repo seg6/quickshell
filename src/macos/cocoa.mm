@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#import <objc/runtime.h>
 #include <qguiapplication.h>
 #include <qhash.h>
 #include <qpa/qwindowsysteminterface.h>
@@ -258,9 +259,50 @@ void makeAccessoryApp() {
 	            }];
 }
 
+namespace {
+
+const char PANEL_KEY = 0; // NOLINT
+
+// AppKit moves windows between the normal and the menu bar level out of the
+// strip the menu bar takes up, which on a display with a camera housing is the
+// whole band beside it, even while the menu bar is hidden. A panel is placed
+// where it was asked to be, so its window class stops doing that for panels.
+void keepPanelFrames(NSWindow* native) {
+	objc_setAssociatedObject(native, &PANEL_KEY, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+	static NSMutableSet<Class>* patched = nil; // NOLINT
+	if (patched == nil) patched = [NSMutableSet set];
+
+	Class cls = [native class];
+	if ([patched containsObject:cls]) return;
+	[patched addObject:cls];
+
+	auto selector = @selector(constrainFrameRect:toScreen:);
+	auto method = class_getInstanceMethod(cls, selector);
+	if (method == nullptr) return;
+
+	using Constrain = NSRect (*)(id, SEL, NSRect, NSScreen*);
+	auto original = reinterpret_cast<Constrain>(method_getImplementation(method)); // NOLINT
+
+	auto replacement =
+	    imp_implementationWithBlock(^NSRect(NSWindow* self, NSRect frame, NSScreen* screen) {
+		    if (objc_getAssociatedObject(self, &PANEL_KEY) != nil) return frame;
+		    return original(self, selector, frame, screen);
+	    });
+
+	// Added to the class itself, so windows of its superclass are left alone.
+	if (!class_addMethod(cls, selector, replacement, method_getTypeEncoding(method))) {
+		method_setImplementation(method, replacement);
+	}
+}
+
+} // namespace
+
 void configurePanel(QWindow* window, const PanelOptions& options) {
 	NSWindow* native = nativeWindow(window);
 	if (native == nil) return;
+
+	keepPanelFrames(native);
 
 	NSInteger level = NSNormalWindowLevel;
 	switch (options.level) {
@@ -378,11 +420,11 @@ void setInputRegion(QWindow* window, const QRegion& region) {
 	applyInputRegions();
 }
 
-void clearInputRegion(QWindow* window) {
-	if (inputRegions.remove(window)) {
-		NSWindow* native = nativeWindow(window);
-		if (native != nil) [native setIgnoresMouseEvents:NO];
-	}
+void clearInputRegion(QWindow* window, bool ignoreMouse) {
+	inputRegions.remove(window);
+
+	NSWindow* native = nativeWindow(window);
+	if (native != nil) [native setIgnoresMouseEvents:ignoreMouse];
 
 	updateMouseMonitors();
 }

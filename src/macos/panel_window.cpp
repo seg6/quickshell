@@ -20,6 +20,12 @@
 #include "../window/panelinterface.hpp"
 #include "../window/proxywindow.hpp"
 #include "cocoa.hpp"
+#include <qloggingcategory.h>
+#include "../core/logcat.hpp"
+
+namespace {
+QS_LOGGING_CATEGORY(logMacPanel, "quickshell.macos.panel", QtWarningMsg);
+}
 
 // macOS cannot reserve space at a screen edge, so exclusive zones are only
 // honored between panels of the same engine generation, as on X11.
@@ -167,7 +173,12 @@ void MacPanelWindow::onPolished() {
 		auto transparent = this->mMask != nullptr && mask.isEmpty();
 		this->window->setFlag(Qt::WindowTransparentForInput, transparent);
 
-		if (this->mMask == nullptr || transparent) qs::macos::clearInputRegion(this->window);
+		qCDebug(logMacPanel) << "Input mask for" << this->window << "is" << mask.boundingRect()
+		                     << "in" << mask.rectCount() << "rects, transparent:" << transparent;
+
+		// A window that had a region and now takes no input at all has to be told
+		// so again: dropping the region would otherwise leave it catching the mouse.
+		if (this->mMask == nullptr || transparent) qs::macos::clearInputRegion(this->window, transparent);
 		else qs::macos::setInputRegion(this->window, mask);
 
 		this->pendingPolish.inputMask = false;
@@ -203,8 +214,9 @@ void MacPanelWindow::setScreen(QuickshellScreenInfo* screen) {
 
 void MacPanelWindow::nativeInit() {
 	if (this->window == nullptr || this->window->handle() == nullptr) return;
-	this->updateDimensions();
+	// Configured first: until then macOS may not let the window be where it is put.
 	this->updateNative();
+	this->updateDimensions();
 }
 
 void MacPanelWindow::onVisibleChanged() {
@@ -367,6 +379,9 @@ void MacPanelWindow::updateDimensions(bool propagate) {
 
 		geometry.setHeight(this->implicitHeight());
 	}
+
+	qCDebug(logMacPanel) << "Placing" << this->window << "at" << geometry << "within" << screenGeometry
+	                     << "exclusion mode" << this->bExclusionMode.value();
 
 	this->window->setGeometry(geometry);
 	if (propagate) MacPanelStack::instance()->updateLowerDimensions(this);
