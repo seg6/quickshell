@@ -2,6 +2,7 @@
 
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <ScreenCaptureKit/ScreenCaptureKit.h>
 #include <qguiapplication.h>
 #include <qhash.h>
 #include <qpointer.h>
@@ -335,6 +336,113 @@ bool setKioskMode(bool enabled) {
 	}
 
 	return active;
+}
+
+namespace {
+
+QImage toQImage(CGImageRef source) {
+	if (source == nullptr) return QImage();
+
+	auto width = CGImageGetWidth(source);
+	auto height = CGImageGetHeight(source);
+	auto image = QImage(
+	    static_cast<int>(width),
+	    static_cast<int>(height),
+	    QImage::Format_ARGB32_Premultiplied
+	);
+
+	auto colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+	auto context = CGBitmapContextCreate(
+	    image.bits(),
+	    width,
+	    height,
+	    8,
+	    static_cast<size_t>(image.bytesPerLine()),
+	    colorSpace,
+	    static_cast<uint32_t>(kCGImageAlphaPremultipliedFirst)
+	        | static_cast<uint32_t>(kCGBitmapByteOrder32Host)
+	);
+
+	CGColorSpaceRelease(colorSpace);
+	if (context == nullptr) return QImage();
+
+	CGContextDrawImage(context, CGRectMake(0, 0, width, height), source);
+	CGContextRelease(context);
+	return image;
+}
+
+} // namespace
+
+void captureImage(
+    const QString& screenName,
+    quint32 windowId,
+    bool showCursor,
+    std::function<void(const QImage&)> done
+) {
+	auto finish = [done](const QImage& image) {
+		auto copy = image;
+		dispatch_async(dispatch_get_main_queue(), ^{ done(copy); });
+	};
+
+	if (@available(macOS 14.0, *)) {
+		auto* name = screenName.toNSString();
+
+		[SCShareableContent
+		    getShareableContentExcludingDesktopWindows:NO
+		                           onScreenWindowsOnly:YES
+		                             completionHandler:^(SCShareableContent* content, NSError* error) {
+			                             if (content == nil || error != nil) {
+				                             finish(QImage());
+				                             return;
+			                             }
+
+			                             SCContentFilter* filter = nil;
+
+			                             if (windowId != 0) {
+				                             for (SCWindow* window in [content windows]) {
+					                             if ([window windowID] != windowId) continue;
+					                             filter = [[SCContentFilter alloc]
+					                                 initWithDesktopIndependentWindow:window];
+				                             }
+			                             } else {
+				                             for (NSScreen* screen in [NSScreen screens]) {
+					                             if (![[screen localizedName] isEqualToString:name]) continue;
+
+					                             auto number = [[screen deviceDescription][@"NSScreenNumber"]
+					                                 unsignedIntValue];
+
+					                             for (SCDisplay* display in [content displays]) {
+						                             if ([display displayID] != number) continue;
+						                             filter = [[SCContentFilter alloc] initWithDisplay:display
+						                                                              excludingWindows:@[]];
+					                             }
+				                             }
+			                             }
+
+			                             if (filter == nil) {
+				                             finish(QImage());
+				                             return;
+			                             }
+
+			                             auto* configuration = [SCStreamConfiguration new];
+			                             auto rect = [filter contentRect];
+			                             auto scale = [filter pointPixelScale];
+			                             [configuration
+			                                 setWidth:static_cast<size_t>(rect.size.width * scale)];
+			                             [configuration
+			                                 setHeight:static_cast<size_t>(rect.size.height * scale)];
+			                             [configuration setShowsCursor:showCursor];
+
+			                             [SCScreenshotManager
+			                                 captureImageWithFilter:filter
+			                                          configuration:configuration
+			                                      completionHandler:^(CGImageRef image, NSError*) {
+				                                      finish(toQImage(image));
+			                                      }];
+		                             }];
+	} else {
+		finish(QImage());
+	}
 }
 
 qint64 pasteboardChangeCount() { return [[NSPasteboard generalPasteboard] changeCount]; }

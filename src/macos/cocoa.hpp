@@ -3,6 +3,7 @@
 #include <functional>
 
 #include <qcontainerfwd.h>
+#include <qimage.h>
 #include <qlist.h>
 #include <qmargins.h>
 #include <qrect.h>
@@ -121,6 +122,16 @@ void activateApp(qint64 pid);
 
 // Calls back whenever another application comes to the front.
 void onActiveAppChanged(std::function<void()> callback);
+
+// Takes a picture of a screen, or of a window when windowId is not 0, and calls
+// back on the main thread. The image is null if it could not be taken, which is
+// what happens until the user allows screen recording.
+void captureImage(
+    const QString& screenName,
+    quint32 windowId,
+    bool showCursor,
+    std::function<void(const QImage&)> done
+);
 
 // Counter the system increments whenever the clipboard's contents change.
 qint64 pasteboardChangeCount();

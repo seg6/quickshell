@@ -13,5 +13,6 @@ headers = [
 	"bluetooth/bluetooth.hpp",
 	"blur/blur.hpp",
 	"tray/tray.hpp",
+	"screencopy/view.hpp",
 ]
 -----

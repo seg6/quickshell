@@ -26,6 +26,8 @@
 	<string>macOS requires location access to read the name of the current Wi-Fi network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>macOS requires location access to read the name of the current Wi-Fi network.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Quickshell configurations can show previews of windows and screens.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Quickshell configurations can show and manage Bluetooth devices.</string>
 </dict>
