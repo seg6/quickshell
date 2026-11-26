@@ -1,6 +1,8 @@
 ## New Features
 
 - Added initial macOS support: Quickshell builds on macOS and `PanelWindow` has a Cocoa backend.
+- Added `MacPanel`, an attached object for macOS specific panel properties, and `MacScreen`.
+- Quickshell is built as a signed app bundle on macOS.
 
 ## Other Changes
 
