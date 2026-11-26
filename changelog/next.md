@@ -1,3 +1,7 @@
+## New Features
+
+- Added initial macOS support: Quickshell builds on macOS and `PanelWindow` has a Cocoa backend.
+
 ## Other Changes
 
 - `SystemTrayItem.activate()` now forwards Wayland activation tokens to applications.
@@ -12,3 +16,8 @@
 - Fixed most broken qml types in qmlls/qmllint for Qt 6.12.
 - Fixed missing thread entry for Pipewire event loop resulting in Pipewire connection failing.
 - Fixed Greetd treating responses for a cancelled session as responses for the next one.
+- Fixed popups with `ResizeY` adjustment comparing against the wrong screen edge.
+- Fixed a failed instance runtime directory being reported as usable.
+- Fixed configuring with `-DSOCKETS=OFF`.
+- Fixed undefined behavior when ordering plugins.
+- Fixed a crash when using `Quickshell.WindowManager` without a window manager backend.

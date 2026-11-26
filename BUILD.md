@@ -33,7 +33,7 @@ Quickshell has a set of base dependencies you will always need, names vary by di
 - `cmake`
 - `qt6base`
 - `qt6declarative`
-- `libdrm`
+- `libdrm` (not on macOS)
 - `qtshadertools` (build-time)
 - `spirv-tools` (build-time)
 - `pkg-config` (build-time)
@@ -220,6 +220,18 @@ Enables windows to grab focus similarly to a context menu under hyprland through
 To disable: `-DHYPRLAND_FOCUS_GRAB=OFF`
 
 [hyprland-focus-grab-v1]: https://github.com/hyprwm/hyprland-protocols/blob/main/protocols/hyprland-focus-grab-v1.xml
+
+### macOS
+Enables macOS support. Currently this implements panel windows on top of Cocoa.
+It is only available, and enabled by default, when building on macOS.
+
+Features that rely on Linux-only protocols or services default to off on macOS and
+do not need to be disabled by hand. `libdrm` is not required.
+
+To disable: `-DMACOS=OFF`
+
+Dependencies: none beyond the base dependencies. With Homebrew: `cmake`, `ninja`, `qt`, `cli11`
+and `-DCMAKE_PREFIX_PATH=$(brew --prefix)`.
 
 ### i3/Sway
 Enables i3 and Sway specific features, does not have any dependency on Wayland or x11.
