@@ -16,7 +16,8 @@ void WindowManager::setProvider(std::function<WindowManager*()> provider) {
 }
 
 WindowManager* WindowManager::instance() {
-	static auto* instance = WindowManager::provider();
+	// Without a backend the module still loads, it just has nothing to report.
+	static auto* instance = WindowManager::provider ? WindowManager::provider() : new WindowManager();
 	return instance;
 }
 
