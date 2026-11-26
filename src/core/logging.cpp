@@ -2,6 +2,7 @@
 #include <array>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 
 #include <fcntl.h>
 #include <qbytearrayview.h>
@@ -32,7 +33,7 @@
 #include <sys/sendfile.h>
 #include <sys/types.h>
 #endif
-#ifdef __FreeBSD__
+#if defined(__FreeBSD__) || defined(__APPLE__)
 #include <unistd.h>
 #endif
 
@@ -51,6 +52,16 @@ using namespace qt_logging_registry;
 QS_LOGGING_CATEGORY(logLogging, "quickshell.logging", QtWarningMsg);
 
 namespace {
+#ifdef __APPLE__
+// macOS has no memfd_create; an unlinked temporary file serves the same purpose.
+int memfd_create(const char* /*name*/, unsigned int /*flags*/) {
+	char path[] = "/tmp/quickshell-log.XXXXXX"; // NOLINT
+	auto fd = mkstemp(path);
+	if (fd != -1) unlink(path);
+	return fd;
+}
+#endif
+
 bool copyFileData(int sourceFd, int destFd, qint64 size) {
 	auto usize = static_cast<size_t>(size);
 
