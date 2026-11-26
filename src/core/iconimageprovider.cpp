@@ -2,6 +2,10 @@
 #include <algorithm>
 
 #include <qcolor.h>
+#ifdef __APPLE__
+#include <qabstractfileiconprovider.h>
+#include <qfileinfo.h>
+#endif
 #include <qicon.h>
 #include <qlogging.h>
 #include <qpainter.h>
@@ -30,8 +34,8 @@ IconImageProvider::requestPixmap(const QString& id, QSize* size, const QSize& re
 		}
 	}
 
-	auto icon = QIcon::fromTheme(iconName);
-	if (icon.isNull() && !fallbackName.isEmpty()) icon = QIcon::fromTheme(fallbackName);
+	auto icon = IconImageProvider::lookup(iconName);
+	if (icon.isNull() && !fallbackName.isEmpty()) icon = IconImageProvider::lookup(fallbackName);
 	if (icon.isNull() && !path.isEmpty()) icon = QPixmap(path);
 
 	auto targetSize = requestedSize.isValid() ? requestedSize : QSize(100, 100);
@@ -45,6 +49,16 @@ IconImageProvider::requestPixmap(const QString& id, QSize* size, const QSize& re
 
 	if (size != nullptr) *size = pixmap.size();
 	return pixmap;
+}
+
+QIcon IconImageProvider::lookup(const QString& name) {
+#ifdef __APPLE__
+	if (name.startsWith('/') && QFileInfo::exists(name)) {
+		return QAbstractFileIconProvider().icon(QFileInfo(name));
+	}
+#endif
+
+	return QIcon::fromTheme(name);
 }
 
 QPixmap IconImageProvider::missingPixmap(const QSize& size) {

@@ -58,6 +58,10 @@ qt_add_qml_module(quickshell-core
 install_qml_module(quickshell-core)
 
 target_link_libraries(quickshell-core PRIVATE Qt::Quick Qt::QuickPrivate Qt::Widgets quickshell-build)
+
+if (APPLE)
+	target_sources(quickshell-core PRIVATE desktopentry_macos.cpp)
+endif()
 if (NOT APPLE)
 	target_link_libraries(quickshell-core PRIVATE PkgConfig::libdrm)
 endif()

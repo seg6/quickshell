@@ -58,7 +58,14 @@ void DesktopEntryMonitor::scanAndWatch(const QString& dirPath) {
 	this->watcher.addPath(dirPath);
 
 	auto subdirs = dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
-	for (const auto& subdir: subdirs) this->watcher.addPath(subdir.absoluteFilePath());
+	for (const auto& subdir: subdirs) {
+#ifdef __APPLE__
+		// Application bundles are directories. Watching the inside of each one would
+		// cost a file descriptor per application for no benefit.
+		if (subdir.fileName().endsWith(".app")) continue;
+#endif
+		this->watcher.addPath(subdir.absoluteFilePath());
+	}
 }
 
 void DesktopEntryMonitor::onDirectoryChanged(const QString& /*path*/) {

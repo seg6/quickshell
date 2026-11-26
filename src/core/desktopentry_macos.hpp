@@ -1,0 +1,19 @@
+#pragma once
+
+#include <optional>
+
+#include <qfileinfo.h>
+#include <qstringlist.h>
+
+#include "desktopentry.hpp"
+
+namespace qs::macos {
+
+// Directories searched for application bundles.
+QStringList applicationDirs();
+
+// Describes an application bundle in the terms of a desktop entry, so launchers
+// written against DesktopEntries work with macOS applications.
+std::optional<ParsedDesktopEntryData> parseAppBundle(const QFileInfo& bundle);
+
+} // namespace qs::macos

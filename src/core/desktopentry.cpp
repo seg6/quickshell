@@ -22,6 +22,9 @@
 
 #include "../io/processcore.hpp"
 #include "desktopentrymonitor.hpp"
+#ifdef __APPLE__
+#include "desktopentry_macos.hpp"
+#endif
 #include "logcat.hpp"
 #include "model.hpp"
 #include "qmlglobal.hpp"
@@ -377,6 +380,16 @@ void DesktopEntryScanner::scanDirectory(
 ) {
 	auto dirEntries = dir.entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot);
 
+#ifdef __APPLE__
+	// Applications are bundles, which are directories that are not descended into.
+	// Folders worth searching are listed in applicationDirs individually.
+	(void) idPrefix;
+
+	for (auto& entry: dirEntries) {
+		if (!entry.isDir() || !entry.fileName().endsWith(".app")) continue;
+		if (auto data = qs::macos::parseAppBundle(entry)) entries.append(std::move(*data));
+	}
+#else
 	for (auto& entry: dirEntries) {
 		if (entry.isDir()) {
 			auto subdirPrefix = idPrefix.isEmpty() ? entry.fileName() : idPrefix + '-' + entry.fileName();
@@ -402,6 +415,7 @@ void DesktopEntryScanner::scanDirectory(
 			entries.append(std::move(data));
 		}
 	}
+#endif
 }
 
 DesktopEntryManager::DesktopEntryManager(): monitor(new DesktopEntryMonitor(this)) {
@@ -483,6 +497,10 @@ void DesktopEntryManager::handleFileChanges() {
 
 const QStringList& DesktopEntryManager::desktopPaths() {
 	static const auto paths = []() {
+#ifdef __APPLE__
+		return qs::macos::applicationDirs();
+#endif
+
 		auto dataPaths = QStringList();
 
 		auto dataHome = qEnvironmentVariable("XDG_DATA_HOME");
