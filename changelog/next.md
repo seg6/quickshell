@@ -3,6 +3,9 @@
 - Added initial macOS support: Quickshell builds on macOS and `PanelWindow` has a Cocoa backend.
 - Added `MacPanel`, an attached object for macOS specific panel properties, and `MacScreen`.
 - Quickshell is built as a signed app bundle on macOS.
+- Added macOS services to `Quickshell.Macos`: `MacAudio`, `MacPower`, `MacMedia`, `IdleMonitor`, `IdleInhibitor` and `GlobalShortcut`.
+- Added `Quickshell.AeroSpace`, and an AeroSpace backend for `Quickshell.WindowManager`.
+- `DesktopEntries` lists application bundles on macOS, and icons resolve to application icons.
 
 ## Other Changes
 
