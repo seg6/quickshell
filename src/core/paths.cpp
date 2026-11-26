@@ -64,7 +64,12 @@ QDir* QsPaths::baseRunDir() {
 	if (this->baseRunState == DirState::Unknown) {
 		auto runtimeDir = qEnvironmentVariable("XDG_RUNTIME_DIR");
 		if (runtimeDir.isEmpty()) {
+#ifdef __APPLE__
+			// macOS has no /run/user; TMPDIR is already per-user and private.
+			runtimeDir = QDir::cleanPath(qEnvironmentVariable("TMPDIR", QDir::tempPath()));
+#else
 			runtimeDir = QString("/run/user/%1").arg(getuid());
+#endif
 			qCInfo(logPaths) << "XDG_RUNTIME_DIR was not set, defaulting to" << runtimeDir;
 		}
 
