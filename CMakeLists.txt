@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(quickshell VERSION "0.3.2" LANGUAGES CXX C)
+if (APPLE)
+	enable_language(OBJCXX)
+endif()
 
 set(UNRELEASED_FEATURES)
 
@@ -69,6 +72,9 @@ boption(SCREENCOPY_ICC "    Image Copy Capture" ON REQUIRES WAYLAND)
 boption(SCREENCOPY_WLR "    Wlroots Screencopy" ON REQUIRES WAYLAND)
 boption(SCREENCOPY_HYPRLAND_TOPLEVEL "    Hyprland Toplevel Export" ON REQUIRES WAYLAND)
 boption(X11 "X11" ON)
+if (APPLE)
+	boption(MACOS "macOS (Cocoa panels)" ON)
+endif()
 boption(I3 "I3/Sway" ON)
 boption(I3_IPC "  I3/Sway IPC" ON REQUIRES I3)
 boption(SERVICE_STATUS_NOTIFIER "System Tray" ON)
