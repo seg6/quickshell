@@ -282,4 +282,6 @@ ScreenInfo screenInfo(QScreen* screen) {
 	return info;
 }
 
+qint64 pasteboardChangeCount() { return [[NSPasteboard generalPasteboard] changeCount]; }
+
 } // namespace qs::macos

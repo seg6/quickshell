@@ -57,4 +57,7 @@ struct ScreenInfo {
 
 ScreenInfo screenInfo(QScreen* screen);
 
+// Counter the system increments whenever the clipboard's contents change.
+qint64 pasteboardChangeCount();
+
 } // namespace qs::macos

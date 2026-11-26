@@ -1,7 +1,9 @@
+#include <qclipboard.h>
 #include <qguiapplication.h>
 #include <qlist.h>
 #include <qqml.h>
 #include <qstring.h>
+#include <qtimer.h>
 
 #include "../core/plugin.hpp"
 #include "cocoa.hpp"
@@ -14,7 +16,28 @@ class MacosPlugin: public QsEnginePlugin {
 
 	bool applies() override { return QGuiApplication::platformName() == "cocoa"; }
 
-	void init() override { qs::macos::makeAccessoryApp(); }
+	void init() override {
+		qs::macos::makeAccessoryApp();
+
+		// Qt only looks at the pasteboard when the application becomes active, which a
+		// shell rarely does. There is no change notification, only a counter to poll.
+		auto* timer = new QTimer(QGuiApplication::instance());
+		timer->setInterval(500);
+
+		QObject::connect(
+		    timer,
+		    &QTimer::timeout,
+		    timer,
+		    [count = qs::macos::pasteboardChangeCount()]() mutable {
+			    auto current = qs::macos::pasteboardChangeCount();
+			    if (current == count) return;
+			    count = current;
+			    emit QGuiApplication::clipboard() -> changed(QClipboard::Clipboard);
+		    }
+		);
+
+		timer->start();
+	}
 
 	void registerTypes() override {
 		qmlRegisterType<MacPanelInterface>("Quickshell._MacosOverlay", 1, 0, "PanelWindow");
