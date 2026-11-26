@@ -353,6 +353,8 @@ void AeroSpaceIpc::applyWorkspaces(const QByteArray& json) {
 		this->mFocusedMonitor = focusedMonitor;
 		emit this->focusedMonitorChanged();
 	}
+
+	emit this->stateChanged();
 }
 
 void AeroSpaceIpc::applyFocusedWindow(const QByteArray& json) {

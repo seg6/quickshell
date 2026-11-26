@@ -1,5 +1,6 @@
 qt_add_library(quickshell-aerospace STATIC
 	aerospace.cpp
+	windowmanager.cpp
 )
 
 qt_add_qml_module(quickshell-aerospace
@@ -16,4 +17,7 @@ target_link_libraries(quickshell-aerospace PRIVATE Qt::Quick)
 
 qs_module_pch(quickshell-aerospace SET large)
 
-target_link_libraries(quickshell PRIVATE quickshell-aerospaceplugin)
+add_library(quickshell-aerospace-init OBJECT init.cpp)
+target_link_libraries(quickshell-aerospace-init PRIVATE Qt::Quick)
+
+target_link_libraries(quickshell PRIVATE quickshell-aerospaceplugin quickshell-aerospace-init)

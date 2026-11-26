@@ -209,6 +209,8 @@ public:
 
 signals:
 	void rawEvent(qs::aerospace::AeroSpaceEvent* event);
+	// Monitors and workspaces were refreshed.
+	void stateChanged();
 	void availableChanged();
 	void modeChanged();
 	void focusedWorkspaceChanged();
