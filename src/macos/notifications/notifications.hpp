@@ -2,6 +2,7 @@
 
 #include <qdatetime.h>
 #include <qfilesystemwatcher.h>
+#include <qlist.h>
 #include <qobject.h>
 #include <qqmlintegration.h>
 #include <qstring.h>
@@ -42,6 +43,10 @@ class MacNotification: public QObject {
 	Q_PROPERTY(qreal expireTimeout READ expireTimeout CONSTANT);
 	/// Always false. Present for parity with Notification.
 	Q_PROPERTY(bool transient READ transient CONSTANT);
+	/// Always false. Present for parity with Notification.
+	Q_PROPERTY(bool resident READ transient CONSTANT);
+	/// Always empty: a notification cannot be answered from here.
+	Q_PROPERTY(QList<QObject*> actions READ actions CONSTANT);
 	// clang-format on
 	QML_ELEMENT;
 	QML_UNCREATABLE("MacNotification objects are created by MacNotificationServer");
@@ -63,8 +68,9 @@ public:
 	[[nodiscard]] QString summary() const { return this->mSummary; }
 	[[nodiscard]] QString body() const { return this->mBody; }
 	[[nodiscard]] QDateTime time() const { return this->mTime; }
-	[[nodiscard]] qreal expireTimeout() const { return -1; } // NOLINT
-	[[nodiscard]] bool transient() const { return false; }   // NOLINT
+	[[nodiscard]] qreal expireTimeout() const { return -1; }     // NOLINT
+	[[nodiscard]] bool transient() const { return false; }       // NOLINT
+	[[nodiscard]] QList<QObject*> actions() const { return {}; } // NOLINT
 
 signals:
 	void trackedChanged();
