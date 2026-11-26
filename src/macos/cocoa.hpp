@@ -60,4 +60,8 @@ ScreenInfo screenInfo(QScreen* screen);
 // Counter the system increments whenever the clipboard's contents change.
 qint64 pasteboardChangeCount();
 
+// If the clipboard's owner marked its contents as private, as password managers
+// do by the nspasteboard.org convention.
+bool pasteboardIsPrivate();
+
 } // namespace qs::macos

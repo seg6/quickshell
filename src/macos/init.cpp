@@ -32,6 +32,11 @@ class MacosPlugin: public QsEnginePlugin {
 			    auto current = qs::macos::pasteboardChangeCount();
 			    if (current == count) return;
 			    count = current;
+
+			    // Passwords and one-time codes are not announced, so that clipboard
+			    // histories built on the change signal never record them.
+			    if (qs::macos::pasteboardIsPrivate()) return;
+
 			    emit QGuiApplication::clipboard() -> changed(QClipboard::Clipboard);
 		    }
 		);
