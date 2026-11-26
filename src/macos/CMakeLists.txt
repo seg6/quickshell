@@ -11,6 +11,7 @@ qt_add_library(quickshell-macos STATIC
 	spaces/spaces.cpp
 	toplevel/toplevel.cpp
 	bluetooth/bluetooth.mm
+	blur/blur.cpp
 )
 
 # Objective-C++ sources use automatic reference counting, so objects kept in
@@ -34,7 +35,7 @@ qt_add_qml_module(quickshell-macos
 qs_add_module_deps_light(quickshell-macos quickshell-core quickshell-window)
 
 # The generated type registrations include headers by file name.
-target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media lock toplevel bluetooth)
+target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media lock toplevel bluetooth blur)
 
 install_qml_module(quickshell-macos)
 

@@ -43,6 +43,10 @@ void configurePanel(QWindow* window, const PanelOptions& options);
 void takeFocus(QWindow* window);
 void releaseFocus(QWindow* window);
 
+// Blurs what is behind the window. A radius of 0 removes the blur. Uses a private
+// window server call, and does nothing if macOS ever stops providing it.
+void setBackgroundBlur(QWindow* window, int radius);
+
 // Limits mouse input to a region of the window without clipping its contents.
 // A null region accepts input everywhere.
 void setInputRegion(QWindow* window, const QRegion& region);

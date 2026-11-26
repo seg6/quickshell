@@ -12,6 +12,8 @@
 extern "C" {
 int CGSMainConnectionID(void);
 CFArrayRef CGSCopyManagedDisplaySpaces(int connection);
+int CGSSetWindowBackgroundBlurRadius(int connection, int window, int radius)
+    __attribute__((weak_import));
 }
 
 namespace qs::macos {
@@ -229,6 +231,17 @@ void releaseFocus(QWindow* window) {
 	auto visible = [native isVisible];
 	[native orderOut:nil];
 	if (visible) [native orderFront:nil];
+}
+
+void setBackgroundBlur(QWindow* window, int radius) {
+	NSWindow* native = nativeWindow(window);
+	if (native == nil || CGSSetWindowBackgroundBlurRadius == nullptr) return;
+
+	CGSSetWindowBackgroundBlurRadius(
+	    CGSMainConnectionID(),
+	    static_cast<int>([native windowNumber]),
+	    std::max(radius, 0)
+	);
 }
 
 void setInputRegion(QWindow* window, const QRegion& region) {

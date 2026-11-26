@@ -28,7 +28,9 @@ ShellRoot {
 			implicitWidth: 240
 			implicitHeight: 120
 			visible: true
-			color: "#0d0d0e"
+			// Half transparent, with what is behind it blurred.
+			color: "#800d0d0e"
+			BackgroundEffect.blurRegion: Region {}
 
 			ClippingRectangle {
 				anchors.fill: parent

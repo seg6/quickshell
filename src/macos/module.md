@@ -11,5 +11,6 @@ headers = [
 	"lock/kiosk.hpp",
 	"toplevel/toplevel.hpp",
 	"bluetooth/bluetooth.hpp",
+	"blur/blur.hpp",
 ]
 -----
