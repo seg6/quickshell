@@ -14,6 +14,7 @@ qt_add_library(quickshell-macos STATIC
 	blur/blur.cpp
 	tray/tray.mm
 	screencopy/view.cpp
+	permissions/permissions.mm
 )
 
 # Objective-C++ sources use automatic reference counting, so objects kept in
@@ -22,6 +23,7 @@ set_source_files_properties(cocoa.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_
 set_source_files_properties(media/media.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
 set_source_files_properties(bluetooth/bluetooth.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
 set_source_files_properties(tray/tray.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
+set_source_files_properties(permissions/permissions.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
 
 set_source_files_properties(lock/MacSessionLock.qml PROPERTIES QT_RESOURCE_ALIAS MacSessionLock.qml)
 set_source_files_properties(lock/MacSessionLockSurface.qml PROPERTIES QT_RESOURCE_ALIAS MacSessionLockSurface.qml)
@@ -38,7 +40,7 @@ qt_add_qml_module(quickshell-macos
 qs_add_module_deps_light(quickshell-macos quickshell-core quickshell-window)
 
 # The generated type registrations include headers by file name.
-target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media lock toplevel bluetooth blur tray screencopy)
+target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media lock toplevel bluetooth blur tray screencopy permissions)
 
 install_qml_module(quickshell-macos)
 
@@ -52,6 +54,7 @@ target_link_libraries(quickshell-macos PRIVATE
 	"-framework Carbon"
 	"-framework CoreAudio"
 	"-framework CoreGraphics"
+	"-framework CoreLocation"
 	"-framework IOBluetooth"
 	"-framework IOKit"
 	"-framework ScreenCaptureKit"
