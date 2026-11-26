@@ -230,6 +230,11 @@ do not need to be disabled by hand. `libdrm` is not required.
 
 To disable: `-DMACOS=OFF`
 
+Quickshell is built as `Quickshell.app` and installed into `Applications` under the install prefix,
+or into `-DMACOS_BUNDLE_DIR=...` if given. `-DMACOS_SIGN_IDENTITY=...` names the code signing identity;
+macOS forgets the permissions it gave an application whose signature changes, which the default
+ad hoc signature does on every build.
+
 Dependencies: none beyond the base dependencies. With Homebrew: `cmake`, `ninja`, `qt`, `cli11`
 and `-DCMAKE_PREFIX_PATH=$(brew --prefix)`.
 

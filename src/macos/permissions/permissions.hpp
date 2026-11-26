@@ -41,8 +41,9 @@ public:
 	Q_INVOKABLE static void requestAccessibility();
 	/// Show the system prompt for screen recording.
 	Q_INVOKABLE static void requestScreenRecording();
-	/// Open System Settings where full disk access is given. macOS has no prompt
-	/// for it: the user has to turn Quickshell on in the list there.
+	/// Open System Settings where full disk access is given, and show Quickshell in
+	/// Finder. macOS has no prompt for this permission: the user has to drag the
+	/// application into the list, or add it with the + button, and turn it on.
 	Q_INVOKABLE static void requestFullDiskAccess();
 	/// Show the system prompt for location services.
 	Q_INVOKABLE static void requestLocation();

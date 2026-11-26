@@ -329,7 +329,7 @@ void configurePanel(QWindow* window, const PanelOptions& options) {
 
 void takeFocus(QWindow* window) {
 	NSWindow* native = nativeWindow(window);
-	if (native == nil) return;
+	if (native == nil || [native isKeyWindow]) return;
 
 	[native makeKeyAndOrderFront:nil];
 }

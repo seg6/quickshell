@@ -76,6 +76,11 @@ void MacPermissions::requestFullDiskAccess() {
 	auto* url = [NSURL
 	    URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"];
 	[[NSWorkspace sharedWorkspace] openURL:url];
+
+	// The list only offers applications macOS already knows about. Showing this
+	// one in Finder lets the user drag it into the list.
+	[[NSWorkspace sharedWorkspace]
+	    activateFileViewerSelectingURLs:@[ [[NSBundle mainBundle] bundleURL] ]];
 }
 
 void MacPermissions::requestLocation() { [locationManager() requestWhenInUseAuthorization]; }

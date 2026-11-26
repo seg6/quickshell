@@ -174,6 +174,7 @@ void MacPanelWindow::onPolished() {
 
 		// Changing flags makes Qt reapply its own idea of the window level.
 		this->updateNative();
+		this->updateFocus();
 	}
 
 	this->ProxyWindowBase::onPolished();
@@ -251,14 +252,20 @@ void MacPanelWindow::updateFocus() {
 		this->updateNative();
 	}
 
+	// A window that passes input through cannot take the keyboard. A panel whose
+	// mask only just stopped being empty is still marked that way until its next
+	// polish, which calls here again.
 	auto shouldHold = focus == MacKeyboardFocus::Exclusive && this->window->isVisible()
-	               && this->window->handle() != nullptr;
+	               && this->window->handle() != nullptr
+	               && !this->window->flags().testFlag(Qt::WindowTransparentForInput);
 
-	if (shouldHold && !this->holdsFocus) {
+	if (shouldHold) {
+		// Asked for again even when already held, as the window may have been
+		// refused the keyboard the first time.
 		this->holdsFocus = true;
 		qs::macos::takeFocus(this->window);
 		this->window->requestActivate();
-	} else if (!shouldHold && this->holdsFocus) {
+	} else if (this->holdsFocus) {
 		this->holdsFocus = false;
 		qs::macos::releaseFocus(this->window);
 		this->window->requestUpdate();

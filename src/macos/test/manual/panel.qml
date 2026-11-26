@@ -37,9 +37,15 @@ ShellRoot {
 	Tag { label: "AboveWindows"; slot: 2 }
 	Tag { label: "Overlay"; slot: 3; MacPanel.level: MacPanelLevel.Overlay }
 
+	// Hidden and passing input through until it is asked for, then taking the
+	// keyboard as it appears: what a launcher does.
 	PanelWindow {
 		id: prompt
 		visible: false
+		mask: visible ? null : nothing
+
+		Region { id: nothing }
+
 		implicitWidth: 420
 		implicitHeight: 60
 		color: "#0d0d0e"

@@ -13,14 +13,18 @@ if (MACOS_BUNDLE_effective)
 		VERBATIM
 	)
 
-	install(TARGETS quickshell BUNDLE DESTINATION Applications)
+	if ("${MACOS_BUNDLE_DIR}" STREQUAL "")
+		set(MACOS_BUNDLE_DIR "${CMAKE_INSTALL_PREFIX}/Applications")
+	endif()
+
+	install(TARGETS quickshell BUNDLE DESTINATION ${MACOS_BUNDLE_DIR})
 
 	# Keep the command line entry points next to other tools.
 	install(CODE "
 		file(MAKE_DIRECTORY \"\$ENV{DESTDIR}${CMAKE_INSTALL_FULL_BINDIR}\")
 		execute_process(
 			COMMAND ${CMAKE_COMMAND} -E create_symlink \
-			${CMAKE_INSTALL_PREFIX}/Applications/Quickshell.app/Contents/MacOS/Quickshell \
+			${MACOS_BUNDLE_DIR}/Quickshell.app/Contents/MacOS/Quickshell \
 			\$ENV{DESTDIR}${CMAKE_INSTALL_FULL_BINDIR}/quickshell
 		)
 	")

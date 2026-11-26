@@ -46,6 +46,10 @@ set(DISTRIBUTOR "Unset" CACHE STRING "Distributor")
 # Permissions granted by macOS are tied to the code signature. "-" signs ad hoc,
 # which changes with every build, so set this to a stable identity to keep them.
 set(MACOS_SIGN_IDENTITY "-" CACHE STRING "macOS code signing identity")
+
+# Where Quickshell.app is installed. Somewhere Finder shows by default makes it
+# possible to add the app to permission lists in System Settings by hand.
+set(MACOS_BUNDLE_DIR "" CACHE PATH "Directory Quickshell.app is installed into")
 string(APPEND QS_BUILD_OPTIONS "  Distributor: ${DISTRIBUTOR}")
 
 message(STATUS "Quickshell configuration")
