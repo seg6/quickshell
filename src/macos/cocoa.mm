@@ -202,6 +202,28 @@ void configurePanel(QWindow* window, const PanelOptions& options) {
 	[native setMovable:NO];
 	[native setHidesOnDeactivate:NO];
 
+	// Qt asks for pointer movement only while its application is active, which a
+	// shell never is. Without movement nothing in a panel can react to the pointer
+	// being over it until a button is held down.
+	auto* view = [native contentView];
+	auto wanted = NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingCursorUpdate
+	            | NSTrackingInVisibleRect | NSTrackingActiveAlways;
+
+	auto alreadyTracking = false;
+	for (NSTrackingArea* area in [[view trackingAreas] copy]) {
+		if ([area owner] != view) continue;
+
+		if (([area options] & NSTrackingActiveAlways) != 0) alreadyTracking = true;
+		else [view removeTrackingArea:area];
+	}
+
+	if (!alreadyTracking) {
+		[view addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+		                                                   options:wanted
+		                                                     owner:view
+		                                                  userInfo:nil]];
+	}
+
 	// Panels are created as Qt::Tool windows, which Qt backs with an NSPanel. A
 	// non-activating panel can take the keyboard without this application becoming
 	// active, so the application the user was working in stays in front and gets
