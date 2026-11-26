@@ -1,13 +1,60 @@
 #pragma once
 
+#include <qcontainerfwd.h>
+#include <qmargins.h>
+#include <qrect.h>
+#include <qregion.h>
+#include <qtypes.h>
+
+class QScreen;
 class QWindow;
 
+// Thin C++ wrappers over the Cocoa calls the macOS backend needs, so the rest of
+// the backend does not have to be Objective-C++.
 namespace qs::macos {
 
-// Runs as a menu-bar-less accessory app: no Dock icon, not managed by tiling WMs.
+enum class PanelLevel : quint8 {
+	Desktop,
+	BelowWindows,
+	AboveWindows,
+	Overlay,
+};
+
+struct PanelOptions {
+	PanelLevel level = PanelLevel::AboveWindows;
+	bool allSpaces = true;
+	bool visibleInFullscreen = false;
+};
+
+// Runs as an accessory app: no Dock icon, no menu bar, left alone by tiling
+// window managers.
 void makeAccessoryApp();
 
-// Pins a window to every Space at desktop level (below) or above all windows.
-void configurePanel(QWindow* window, bool aboveWindows, bool focusable);
+// Applies stacking level and space behavior to the native window, if it exists.
+void configurePanel(QWindow* window, const PanelOptions& options);
+
+// Gives the window the keyboard without activating this application, and gives
+// it up again.
+void takeFocus(QWindow* window);
+void releaseFocus(QWindow* window);
+
+// Limits mouse input to a region of the window without clipping its contents.
+// A null region accepts input everywhere.
+void setInputRegion(QWindow* window, const QRegion& region);
+void clearInputRegion(QWindow* window);
+
+struct ScreenInfo {
+	// Space taken at each edge by the camera housing and rounded corners.
+	QMargins safeArea;
+	// Height of the menu bar on this screen, whether or not it is hidden.
+	qint32 menuBarHeight = 0;
+	// The part of the screen not covered by the menu bar and the Dock.
+	QRect visibleGeometry;
+	// Usable areas left and right of the camera housing. Empty without one.
+	QRect notchLeftArea;
+	QRect notchRightArea;
+};
+
+ScreenInfo screenInfo(QScreen* screen);
 
 } // namespace qs::macos

@@ -1,0 +1,7 @@
+name = "Quickshell.Macos"
+description = "macOS specific Quickshell types"
+headers = [
+	"panel_window.hpp",
+	"screen.hpp",
+]
+-----

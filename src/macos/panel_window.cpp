@@ -8,17 +8,21 @@
 #include <qqmlengine.h>
 #include <qqmllist.h>
 #include <qquickwindow.h>
+#include <qregion.h>
 #include <qscreen.h>
 #include <qtmetamacros.h>
 #include <qtypes.h>
 
 #include "../core/generation.hpp"
 #include "../core/qmlscreen.hpp"
+#include "../core/region.hpp"
 #include "../core/types.hpp"
 #include "../window/panelinterface.hpp"
 #include "../window/proxywindow.hpp"
 #include "cocoa.hpp"
 
+// macOS cannot reserve space at a screen edge, so exclusive zones are only
+// honored between panels of the same engine generation, as on X11.
 class MacPanelStack {
 public:
 	static MacPanelStack* instance() {
@@ -36,20 +40,20 @@ public:
 	}
 
 	void addPanel(MacPanelWindow* panel) {
-		panel->engineGeneration = EngineGeneration::findObjectGeneration(panel);
-		auto& panels = this->mPanels[panel->engineGeneration];
+		panel->knownGeneration = EngineGeneration::findObjectGeneration(panel);
+		auto& panels = this->mPanels[panel->knownGeneration];
 		if (!panels.contains(panel)) {
 			panels.push_back(panel);
 		}
 	}
 
 	void removePanel(MacPanelWindow* panel) {
-		if (!panel->engineGeneration) return;
+		if (!panel->knownGeneration) return;
 
-		auto& panels = this->mPanels[panel->engineGeneration];
+		auto& panels = this->mPanels[panel->knownGeneration];
 		if (panels.removeOne(panel)) {
 			if (panels.isEmpty()) {
-				this->mPanels.erase(panel->engineGeneration);
+				this->mPanels.erase(panel->knownGeneration);
 				return;
 			}
 
@@ -61,8 +65,8 @@ public:
 	}
 
 	void updateLowerDimensions(MacPanelWindow* exclude) {
-		if (!exclude->engineGeneration) return;
-		auto& panels = this->mPanels[exclude->engineGeneration];
+		if (!exclude->knownGeneration) return;
+		auto& panels = this->mPanels[exclude->knownGeneration];
 
 		// update all panels lower than the one we start from
 		auto found = false;
@@ -119,7 +123,11 @@ MacPanelWindow::MacPanelWindow(QObject* parent): ProxyWindowBase(parent) {
 	this->bcExclusionEdge.setBinding([this] { return this->bAnchors.value().exclusionEdge(); });
 }
 
-MacPanelWindow::~MacPanelWindow() { MacPanelStack::instance()->removePanel(this); }
+MacPanelWindow::~MacPanelWindow() {
+	MacPanelStack::instance()->removePanel(this);
+
+	if (this->window != nullptr) qs::macos::clearInputRegion(this->window);
+}
 
 void MacPanelWindow::connectWindow() {
 	this->ProxyWindowBase::connectWindow();
@@ -131,17 +139,44 @@ void MacPanelWindow::connectWindow() {
 	    this->window,
 	    &QQuickWindow::visibleChanged,
 	    this,
-	    &MacPanelWindow::updatePanelStack
+	    &MacPanelWindow::onVisibleChanged
 	);
 
-	this->window->setFlag(Qt::FramelessWindowHint);
-	this->updateAboveWindows();
-	this->updateFocusable();
+	// Qt::Tool makes Qt create an NSPanel, see qs::macos::configurePanel.
+	this->window->setFlags(this->window->flags() | Qt::Tool | Qt::FramelessWindowHint);
+	this->window->setFlag(
+	    Qt::WindowDoesNotAcceptFocus,
+	    this->bKeyboardFocus == MacKeyboardFocus::None
+	);
 
 	if (this->window->handle() != nullptr) {
 		this->nativeInit();
-		this->updatePanelStack();
+		this->onVisibleChanged();
 	}
+}
+
+void MacPanelWindow::onPolished() {
+	if (this->pendingPolish.inputMask) {
+		// Qt implements QWindow::setMask on macOS by clipping the window's contents,
+		// while a mask here only limits input, so it is applied natively instead.
+		QRegion mask;
+		if (this->mMask != nullptr) {
+			mask = this->mMask->applyTo(QRect(0, 0, this->width(), this->height()));
+		}
+
+		auto transparent = this->mMask != nullptr && mask.isEmpty();
+		this->window->setFlag(Qt::WindowTransparentForInput, transparent);
+
+		if (this->mMask == nullptr || transparent) qs::macos::clearInputRegion(this->window);
+		else qs::macos::setInputRegion(this->window, mask);
+
+		this->pendingPolish.inputMask = false;
+
+		// Changing flags makes Qt reapply its own idea of the window level.
+		this->updateNative();
+	}
+
+	this->ProxyWindowBase::onPolished();
 }
 
 void MacPanelWindow::trySetWidth(qint32 implicitWidth) {
@@ -168,8 +203,67 @@ void MacPanelWindow::setScreen(QuickshellScreenInfo* screen) {
 void MacPanelWindow::nativeInit() {
 	if (this->window == nullptr || this->window->handle() == nullptr) return;
 	this->updateDimensions();
-	qs::macos::configurePanel(this->window, this->bAboveWindows, this->bFocusable);
+	this->updateNative();
 }
+
+void MacPanelWindow::onVisibleChanged() {
+	if (this->window->isVisible()) {
+		MacPanelStack::instance()->addPanel(this);
+		// Showing a window makes Qt reapply its own idea of the window level.
+		this->updateNative();
+	} else {
+		MacPanelStack::instance()->removePanel(this);
+	}
+
+	this->updateFocus();
+}
+
+void MacPanelWindow::updateNative() {
+	if (this->window == nullptr || this->window->handle() == nullptr) return;
+
+	auto level = qs::macos::PanelLevel::AboveWindows;
+	switch (this->bLevel.value()) {
+	case MacPanelLevel::Desktop: level = qs::macos::PanelLevel::Desktop; break;
+	case MacPanelLevel::BelowWindows: level = qs::macos::PanelLevel::BelowWindows; break;
+	case MacPanelLevel::AboveWindows: level = qs::macos::PanelLevel::AboveWindows; break;
+	case MacPanelLevel::Overlay: level = qs::macos::PanelLevel::Overlay; break;
+	}
+
+	qs::macos::configurePanel(
+	    this->window,
+	    {
+	        .level = level,
+	        .allSpaces = this->bAllSpaces,
+	        .visibleInFullscreen = this->bVisibleInFullscreen,
+	    }
+	);
+}
+
+void MacPanelWindow::updateFocus() {
+	if (this->window == nullptr) return;
+
+	auto focus = this->bKeyboardFocus.value();
+	auto refuses = focus == MacKeyboardFocus::None;
+
+	if (this->window->flags().testFlag(Qt::WindowDoesNotAcceptFocus) != refuses) {
+		this->window->setFlag(Qt::WindowDoesNotAcceptFocus, refuses);
+		this->updateNative();
+	}
+
+	auto shouldHold = focus == MacKeyboardFocus::Exclusive && this->window->isVisible()
+	               && this->window->handle() != nullptr;
+
+	if (shouldHold && !this->holdsFocus) {
+		this->holdsFocus = true;
+		qs::macos::takeFocus(this->window);
+		this->window->requestActivate();
+	} else if (!shouldHold && this->holdsFocus) {
+		this->holdsFocus = false;
+		qs::macos::releaseFocus(this->window);
+	}
+}
+
+void MacPanelWindow::updateZone() { MacPanelStack::instance()->updateLowerDimensions(this); }
 
 void MacPanelWindow::updateScreen() {
 	auto* newScreen =
@@ -210,7 +304,7 @@ void MacPanelWindow::updateDimensions(bool propagate) {
 			if (panel == this) break;
 
 			// we only care about windows in the same layer
-			if (panel->bAboveWindows != this->bAboveWindows) continue;
+			if (panel->bLevel != this->bLevel) continue;
 
 			if (panel->mTrackedScreen != this->mTrackedScreen) continue;
 
@@ -269,16 +363,13 @@ void MacPanelWindow::updateDimensions(bool propagate) {
 	if (propagate) MacPanelStack::instance()->updateLowerDimensions(this);
 }
 
-void MacPanelWindow::updatePanelStack() {
-	if (this->window->isVisible()) {
-		MacPanelStack::instance()->addPanel(this);
+MacPanelWindow* MacPanelWindow::qmlAttachedProperties(QObject* object) {
+	if (auto* obj = qobject_cast<MacPanelInterface*>(object)) {
+		return obj->panel;
 	} else {
-		MacPanelStack::instance()->removePanel(this);
+		return nullptr;
 	}
 }
-
-void MacPanelWindow::updateAboveWindows() { this->nativeInit(); }
-void MacPanelWindow::updateFocusable() { this->nativeInit(); }
 
 // MacPanelInterface
 
@@ -292,8 +383,8 @@ MacPanelInterface::MacPanelInterface(QObject* parent)
 	QObject::connect(this->panel, &MacPanelWindow::marginsChanged, this, &MacPanelInterface::marginsChanged);
 	QObject::connect(this->panel, &MacPanelWindow::exclusiveZoneChanged, this, &MacPanelInterface::exclusiveZoneChanged);
 	QObject::connect(this->panel, &MacPanelWindow::exclusionModeChanged, this, &MacPanelInterface::exclusionModeChanged);
-	QObject::connect(this->panel, &MacPanelWindow::aboveWindowsChanged, this, &MacPanelInterface::aboveWindowsChanged);
-	QObject::connect(this->panel, &MacPanelWindow::focusableChanged, this, &MacPanelInterface::focusableChanged);
+	QObject::connect(this->panel, &MacPanelWindow::levelChanged, this, &MacPanelInterface::aboveWindowsChanged);
+	QObject::connect(this->panel, &MacPanelWindow::keyboardFocusChanged, this, &MacPanelInterface::focusableChanged);
 	// clang-format on
 }
 

@@ -1,5 +1,6 @@
 qt_add_library(quickshell-macos STATIC
 	panel_window.cpp
+	screen.cpp
 	cocoa.mm
 )
 
