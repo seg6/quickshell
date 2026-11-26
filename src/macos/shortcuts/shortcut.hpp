@@ -98,7 +98,7 @@ private:
 	bool mEnabled = true;
 	bool mPressed = false;
 	bool complete = false;
-	quint32 id = 0;
+	quint64 combo = 0;
 	void* hotKey = nullptr;
 };
 

@@ -72,9 +72,17 @@ ShellRoot {
 		}
 	}
 
+	// Gives the keyboard up while staying on screen, as an overlay that is
+	// always there but only sometimes takes input does.
 	Timer {
 		id: hide
 		interval: 2500
-		onTriggered: { prompt.visible = false; console.log("focus panel hidden") }
+		onTriggered: { prompt.MacPanel.keyboardFocus = MacKeyboardFocus.None; console.log("keyboard given up"); after.start() }
+	}
+
+	Timer {
+		id: after
+		interval: 1000
+		onTriggered: { console.log("still visible", prompt.visible, "field activeFocus", field.activeFocus, "window active", prompt.backingWindowVisible); prompt.visible = false }
 	}
 }

@@ -4,6 +4,7 @@
 
 #include <Carbon/Carbon.h>
 #include <qhash.h>
+#include <qlist.h>
 #include <qlogging.h>
 #include <qloggingcategory.h>
 #include <qobject.h>
@@ -22,8 +23,21 @@ QS_LOGGING_CATEGORY(logShortcut, "quickshell.macos.shortcuts", QtWarningMsg);
 // 'qshk'
 constexpr OSType SIGNATURE = 0x7173686b;
 
-QHash<quint32, GlobalShortcut*> shortcuts; // NOLINT
-quint32 nextId = 1;                        // NOLINT
+// One registration per key combination, shared by every GlobalShortcut that asks
+// for it. During a reload the new configuration's shortcuts exist before the old
+// ones are destroyed, and macOS refuses to register the same combination twice.
+struct Registration {
+	EventHotKeyRef ref = nullptr;
+	quint32 id = 0;
+	QList<GlobalShortcut*> users;
+};
+
+QHash<quint64, Registration> registrations; // NOLINT
+quint32 nextId = 1;                         // NOLINT
+
+quint64 comboKey(quint32 key, quint32 modifiers) {
+	return (static_cast<quint64>(modifiers) << 32) | key;
+}
 
 const QHash<QString, quint32>& keyCodes() {
 	static const auto codes = QHash<QString, quint32> {
@@ -160,8 +174,12 @@ OSStatus onHotKey(EventHandlerCallRef /*next*/, EventRef event, void* /*data*/) 
 
 	if (status != noErr || hotKeyId.signature != SIGNATURE) return eventNotHandledErr;
 
-	if (auto* shortcut = shortcuts.value(hotKeyId.id)) {
-		shortcut->handle(GetEventKind(event) == kEventHotKeyPressed);
+	auto pressed = GetEventKind(event) == kEventHotKeyPressed;
+
+	for (const auto& registration: registrations) {
+		if (registration.id != hotKeyId.id) continue;
+		// Copied, as a handler may destroy or change shortcuts.
+		for (auto* shortcut: QList<GlobalShortcut*>(registration.users)) shortcut->handle(pressed);
 	}
 
 	return noErr;
@@ -226,10 +244,17 @@ void GlobalShortcut::handle(bool pressed) {
 
 void GlobalShortcut::unregister() {
 	if (this->hotKey == nullptr) return;
-
-	UnregisterEventHotKey(static_cast<EventHotKeyRef>(this->hotKey));
-	shortcuts.remove(this->id);
 	this->hotKey = nullptr;
+
+	auto it = registrations.find(this->combo);
+	if (it != registrations.end()) {
+		it->users.removeOne(this);
+
+		if (it->users.isEmpty()) {
+			UnregisterEventHotKey(it->ref);
+			registrations.erase(it);
+		}
+	}
 
 	if (this->mPressed) {
 		this->mPressed = false;
@@ -251,25 +276,34 @@ void GlobalShortcut::update() {
 		} else {
 			installHandler();
 
-			if (this->id == 0) this->id = nextId++;
+			this->combo = comboKey(parsed->first, parsed->second);
+			auto it = registrations.find(this->combo);
 
-			EventHotKeyRef ref = nullptr;
-			auto status = RegisterEventHotKey(
-			    parsed->first,
-			    parsed->second,
-			    EventHotKeyID {.signature = SIGNATURE, .id = this->id},
-			    GetEventDispatcherTarget(),
-			    0,
-			    &ref
-			);
+			if (it == registrations.end()) {
+				auto registration = Registration();
+				registration.id = nextId++;
 
-			if (status == noErr && ref != nullptr) {
-				this->hotKey = ref;
-				shortcuts.insert(this->id, this);
-				qCDebug(logShortcut) << "Registered shortcut" << this->mShortcut;
-			} else {
-				qmlWarning(this) << "Could not register shortcut \"" << this->mShortcut
-				                 << "\", it may be in use by another application.";
+				auto status = RegisterEventHotKey(
+				    parsed->first,
+				    parsed->second,
+				    EventHotKeyID {.signature = SIGNATURE, .id = registration.id},
+				    GetEventDispatcherTarget(),
+				    0,
+				    &registration.ref
+				);
+
+				if (status == noErr && registration.ref != nullptr) {
+					it = registrations.insert(this->combo, registration);
+					qCDebug(logShortcut) << "Registered shortcut" << this->mShortcut;
+				} else {
+					qmlWarning(this) << "Could not register shortcut \"" << this->mShortcut
+					                 << "\", it may be in use by another application.";
+				}
+			}
+
+			if (it != registrations.end()) {
+				it->users.append(this);
+				this->hotKey = it->ref;
 			}
 		}
 	}

@@ -261,6 +261,7 @@ void MacPanelWindow::updateFocus() {
 	} else if (!shouldHold && this->holdsFocus) {
 		this->holdsFocus = false;
 		qs::macos::releaseFocus(this->window);
+		this->window->requestUpdate();
 	}
 }
 

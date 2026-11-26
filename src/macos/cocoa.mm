@@ -209,6 +209,20 @@ void configurePanel(QWindow* window, const PanelOptions& options) {
 	if ([native isKindOfClass:[NSPanel class]]) {
 		auto* panel = static_cast<NSPanel*>(native);
 		[panel setStyleMask:[panel styleMask] | NSWindowStyleMaskNonactivatingPanel];
+
+		// Adding the style to an existing window does not reliably tell the window
+		// server, and a click would then still activate the application. AppKit
+		// does it through this method when a panel is created non-activating.
+		auto prevent = NSSelectorFromString(@"_setPreventsActivation:");
+		if ([panel respondsToSelector:prevent]) {
+			auto* invocation =
+			    [NSInvocation invocationWithMethodSignature:[panel methodSignatureForSelector:prevent]];
+			[invocation setSelector:prevent];
+			[invocation setTarget:panel];
+			BOOL yes = YES;
+			[invocation setArgument:&yes atIndex:2];
+			[invocation invoke];
+		}
 		[panel setBecomesKeyOnlyIfNeeded:NO];
 		[panel setWorksWhenModal:YES];
 		// Qt::Tool windows float by default, the level above already decided that.
@@ -225,13 +239,22 @@ void takeFocus(QWindow* window) {
 
 void releaseFocus(QWindow* window) {
 	NSWindow* native = nativeWindow(window);
-	if (native == nil || ![native isKeyWindow]) return;
+	if (native == nil || ![native isKeyWindow] || ![native isVisible]) return;
 
-	// A window cannot give up being key by itself. Taking it off screen does, and
-	// the keyboard returns to the active application.
-	auto visible = [native isVisible];
+	// A window cannot give up the keyboard by itself. Taking it off screen does,
+	// and the keyboard returns to the application in front. Qt stops drawing a
+	// window while it is off screen and shows its last frame when it returns, so
+	// the window is kept transparent until a fresh frame had time to arrive.
+	auto alpha = [native alphaValue];
+	[native setAlphaValue:0];
 	[native orderOut:nil];
-	if (visible) [native orderFront:nil];
+	[native orderFront:nil];
+
+	dispatch_after(
+	    dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(120 * NSEC_PER_MSEC)),
+	    dispatch_get_main_queue(),
+	    ^{ [native setAlphaValue:alpha]; }
+	);
 }
 
 void setBackgroundBlur(QWindow* window, int radius) {
