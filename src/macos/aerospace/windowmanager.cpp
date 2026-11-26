@@ -110,7 +110,9 @@ AeroWindowManager::AeroWindowManager() {
 	    &AeroWindowManager::sync
 	);
 
-	this->sync();
+	// Projections look up the WindowManager when created, and this constructor
+	// runs while that lookup is being initialized, so the first sync has to wait.
+	QMetaObject::invokeMethod(this, &AeroWindowManager::sync, Qt::QueuedConnection);
 }
 
 AeroWindowsetProjection* AeroWindowManager::projectionFor(AeroSpaceMonitor* monitor) const {

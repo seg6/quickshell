@@ -62,7 +62,9 @@ SpacesWindowManager::SpacesWindowManager() {
 	QObject::connect(&this->pollTimer, &QTimer::timeout, this, &SpacesWindowManager::sync);
 	this->pollTimer.start();
 
-	this->sync();
+	// Projections look up the WindowManager when created, and this constructor
+	// runs while that lookup is being initialized, so the first sync has to wait.
+	QMetaObject::invokeMethod(this, &SpacesWindowManager::sync, Qt::QueuedConnection);
 }
 
 void SpacesWindowManager::sync() {
