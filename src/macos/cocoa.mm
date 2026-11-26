@@ -62,13 +62,17 @@ QRect flipRect(NSRect rect) {
 // its application is not active (see mouseMovedImpl in qnsview_mouse.mm). A shell
 // is never active, so nothing in a panel would react to the pointer until a
 // button is held down. AppKit still delivers the events, as Qt's tracking areas
-// are always active, so they are picked up on their way in and handed to Qt.
+// are always active, so they are picked up on their way in and handed to Qt,
+// right away and not queued behind whatever else is waiting.
 QHash<quintptr, QPointer<QWindow>> hoverWindows; // NOLINT
 QPointer<QWindow> hoveredWindow;                 // NOLINT
 id hoverMonitor = nil;                           // NOLINT
 
 void leaveHovered() {
-	if (hoveredWindow) QWindowSystemInterface::handleLeaveEvent(hoveredWindow.data());
+	if (hoveredWindow)
+		QWindowSystemInterface::handleLeaveEvent<QWindowSystemInterface::SynchronousDelivery>(
+		    hoveredWindow.data()
+		);
 	hoveredWindow = nullptr;
 }
 
@@ -111,7 +115,8 @@ void trackHover(QWindow* window, NSWindow* native) {
 		                                 if (hoveredWindow != window) {
 			                                 leaveHovered();
 			                                 hoveredWindow = window;
-			                                 QWindowSystemInterface::handleEnterEvent(
+			                                 QWindowSystemInterface::handleEnterEvent<
+			                                     QWindowSystemInterface::SynchronousDelivery>(
 			                                     window.data(),
 			                                     local,
 			                                     global
@@ -119,7 +124,8 @@ void trackHover(QWindow* window, NSWindow* native) {
 		                                 }
 
 		                                 if ([event type] == NSEventTypeMouseMoved) {
-			                                 QWindowSystemInterface::handleMouseEvent(
+			                                 QWindowSystemInterface::handleMouseEvent<
+			                                     QWindowSystemInterface::SynchronousDelivery>(
 			                                     window.data(),
 			                                     static_cast<ulong>([event timestamp] * 1000),
 			                                     local,
@@ -217,6 +223,17 @@ void updateMouseMonitors() {
 void makeAccessoryApp() {
 	[NSApplication sharedApplication];
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+
+	// macOS slows down applications that are not in front: their timers fire late
+	// and in batches, which a shell shows as animation and input that lag. A
+	// shell is always in the background and always on screen, so it opts out.
+	static id activity = nil; // NOLINT
+	if (activity == nil) {
+		activity = [[NSProcessInfo processInfo]
+		    beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep
+		                             | NSActivityLatencyCritical
+		                      reason:@"Desktop shell"];
+	}
 
 	noteActiveApp([[NSWorkspace sharedWorkspace] frontmostApplication]);
 
