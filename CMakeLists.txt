@@ -42,6 +42,10 @@ function(boption VAR NAME DEFAULT)
 endfunction()
 
 set(DISTRIBUTOR "Unset" CACHE STRING "Distributor")
+
+# Permissions granted by macOS are tied to the code signature. "-" signs ad hoc,
+# which changes with every build, so set this to a stable identity to keep them.
+set(MACOS_SIGN_IDENTITY "-" CACHE STRING "macOS code signing identity")
 string(APPEND QS_BUILD_OPTIONS "  Distributor: ${DISTRIBUTOR}")
 
 message(STATUS "Quickshell configuration")
@@ -82,6 +86,7 @@ boption(SCREENCOPY_HYPRLAND_TOPLEVEL "    Hyprland Toplevel Export" ON REQUIRES 
 boption(X11 "X11" ${LINUX_DEFAULT})
 if (APPLE)
 	boption(MACOS "macOS (Cocoa panels)" ON)
+	boption(MACOS_BUNDLE "  App Bundle" ON REQUIRES MACOS)
 endif()
 boption(I3 "I3/Sway" ${LINUX_DEFAULT})
 boption(I3_IPC "  I3/Sway IPC" ON REQUIRES I3)
