@@ -4,5 +4,8 @@ headers = [
 	"panel_window.hpp",
 	"screen.hpp",
 	"audio/audio.hpp",
+	"power/power.hpp",
+	"idle/idle.hpp",
+	"shortcuts/shortcut.hpp",
 ]
 -----
