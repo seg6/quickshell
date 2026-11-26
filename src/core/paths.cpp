@@ -143,7 +143,7 @@ QDir* QsPaths::instanceRunDir() {
 		}
 	}
 
-	if (this->shellRunState == DirState::Failed) return nullptr;
+	if (this->instanceRunState == DirState::Failed) return nullptr;
 	else return &this->mInstanceRunDir;
 }
 
