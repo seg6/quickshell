@@ -7,10 +7,13 @@
 #include <qproperty.h>
 #include <qscreen.h>
 #include <qstring.h>
+#include <qtenvironmentvariables.h>
 
 #include "../../windowmanager/screenprojection.hpp"
 #include "../../windowmanager/windowmanager.hpp"
 #include "../../windowmanager/windowset.hpp"
+#include "../cocoa.hpp"
+#include "../spaces/spaces.hpp"
 #include "aerospace.hpp"
 
 namespace qs::wm::aerospace {
@@ -162,7 +165,18 @@ void AeroWindowManager::sync() {
 }
 
 void installWmProvider() {
-	WindowManager::setProvider([] { return AeroWindowManager::instance(); });
+	WindowManager::setProvider([]() -> WindowManager* {
+		// Decided when the module is first used: AeroSpace's workspaces when it is
+		// running, macOS's own spaces otherwise.
+		// QS_DISABLE_AEROSPACE forces the latter.
+		if (qEnvironmentVariableIsEmpty("QS_DISABLE_AEROSPACE")
+		    && qs::macos::isAppRunning("bobko.aerospace"))
+		{
+			return AeroWindowManager::instance();
+		}
+
+		return qs::wm::spaces::SpacesWindowManager::instance();
+	});
 }
 
 } // namespace qs::wm::aerospace

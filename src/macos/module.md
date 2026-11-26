@@ -9,5 +9,6 @@ headers = [
 	"shortcuts/shortcut.hpp",
 	"media/media.hpp",
 	"lock/kiosk.hpp",
+	"toplevel/toplevel.hpp",
 ]
 -----

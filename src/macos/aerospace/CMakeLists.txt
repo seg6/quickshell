@@ -13,7 +13,7 @@ qs_add_module_deps_light(quickshell-aerospace quickshell-core)
 
 install_qml_module(quickshell-aerospace)
 
-target_link_libraries(quickshell-aerospace PRIVATE Qt::Quick)
+target_link_libraries(quickshell-aerospace PRIVATE Qt::Quick quickshell-macos)
 
 qs_module_pch(quickshell-aerospace SET large)
 

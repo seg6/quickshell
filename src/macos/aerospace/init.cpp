@@ -11,7 +11,8 @@ void installWmProvider();
 namespace {
 
 class AeroSpaceWmPlugin: public QsEnginePlugin {
-	QList<QString> dependencies() override { return {"window"}; }
+	// After the macos plugin, whose provider this one replaces.
+	QList<QString> dependencies() override { return {"window", "macos"}; }
 
 	bool applies() override { return QGuiApplication::platformName() == "cocoa"; }
 

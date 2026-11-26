@@ -8,6 +8,8 @@ qt_add_library(quickshell-macos STATIC
 	shortcuts/shortcut.cpp
 	media/media.mm
 	lock/kiosk.cpp
+	spaces/spaces.cpp
+	toplevel/toplevel.cpp
 )
 
 # Objective-C++ sources use automatic reference counting, so objects kept in
@@ -30,7 +32,7 @@ qt_add_qml_module(quickshell-macos
 qs_add_module_deps_light(quickshell-macos quickshell-core quickshell-window)
 
 # The generated type registrations include headers by file name.
-target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media lock)
+target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media lock toplevel)
 
 install_qml_module(quickshell-macos)
 
@@ -39,6 +41,7 @@ add_library(quickshell-macos-init OBJECT init.cpp)
 target_link_libraries(quickshell-macos PRIVATE
 	Qt::Quick
 	"-framework AppKit"
+	"-framework ApplicationServices"
 	"-framework AudioToolbox"
 	"-framework Carbon"
 	"-framework CoreAudio"

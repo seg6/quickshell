@@ -1,9 +1,13 @@
 #pragma once
 
+#include <functional>
+
 #include <qcontainerfwd.h>
+#include <qlist.h>
 #include <qmargins.h>
 #include <qrect.h>
 #include <qregion.h>
+#include <qstring.h>
 #include <qtypes.h>
 
 class QScreen;
@@ -62,6 +66,57 @@ ScreenInfo screenInfo(QScreen* screen);
 // application switching and force quit are turned off until it is left again.
 // Returns whether the system accepted it.
 bool setKioskMode(bool enabled);
+
+// If an application with this bundle identifier is running.
+bool isAppRunning(const QString& bundleId);
+
+// If the user allowed this application to control the computer (Accessibility).
+bool isAccessibilityTrusted();
+
+struct SpaceInfo {
+	quint64 id = 0;
+	bool current = false;
+	// A fullscreen application, which macOS gives a space of its own.
+	bool fullscreen = false;
+};
+
+struct SpaceDisplay {
+	// Matches QScreen::name.
+	QString screenName;
+	QList<SpaceInfo> spaces;
+};
+
+// The spaces of every display, in Mission Control's order. Uses a private call,
+// so the result is empty if macOS ever stops providing it.
+QList<SpaceDisplay> managedSpaces();
+
+// Calls back whenever the active space changes.
+void onActiveSpaceChanged(std::function<void()> callback);
+
+// Presses ctrl and a digit, the system shortcut for "Switch to Desktop N".
+// Needs the Accessibility permission, and the shortcuts to be turned on.
+bool pressSwitchToDesktop(int number);
+
+struct WindowInfo {
+	quint32 id = 0;
+	qint64 pid = 0;
+	QString appId;
+	QString appName;
+	// Empty unless the user allowed screen recording, which macOS requires for
+	// reading other applications' window titles.
+	QString title;
+	QRect geometry;
+	bool appActive = false;
+};
+
+// Ordinary windows of other applications that are on screen, front to back.
+QList<WindowInfo> onScreenWindows();
+
+// Brings the application owning the process to the front.
+void activateApp(qint64 pid);
+
+// Calls back whenever another application comes to the front.
+void onActiveAppChanged(std::function<void()> callback);
 
 // Counter the system increments whenever the clipboard's contents change.
 qint64 pasteboardChangeCount();
