@@ -660,6 +660,10 @@ int runCommand(int argc, char** argv) {
 }
 
 QString getDisplayConnection() {
+#ifdef __APPLE__
+	// There is one window server per login session, whatever DISPLAY says.
+	return "cocoa";
+#else
 	// Doesn't actually have to match what qt picks, but will 99% of the time.
 	// Running quickshell under wayland in x11 mode doesn't really make any sense.
 	auto wlDisplay = qEnvironmentVariable("WAYLAND_DISPLAY");
@@ -672,6 +676,7 @@ QString getDisplayConnection() {
 	} else {
 		return "unk";
 	}
+#endif
 }
 
 } // namespace qs::launch
