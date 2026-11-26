@@ -6,9 +6,11 @@ qt_add_library(quickshell-macos STATIC
 	power/power.cpp
 	idle/idle.cpp
 	shortcuts/shortcut.cpp
+	media/media.mm
 )
 
 set_source_files_properties(cocoa.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_AUTOMOC ON)
+set_source_files_properties(media/media.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 qt_add_qml_module(quickshell-macos
 	URI Quickshell.Macos
@@ -19,7 +21,7 @@ qt_add_qml_module(quickshell-macos
 qs_add_module_deps_light(quickshell-macos quickshell-core quickshell-window)
 
 # The generated type registrations include headers by file name.
-target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts)
+target_include_directories(quickshell-macos PRIVATE audio power idle shortcuts media)
 
 install_qml_module(quickshell-macos)
 

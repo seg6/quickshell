@@ -7,5 +7,6 @@ headers = [
 	"power/power.hpp",
 	"idle/idle.hpp",
 	"shortcuts/shortcut.hpp",
+	"media/media.hpp",
 ]
 -----
