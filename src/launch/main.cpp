@@ -1,4 +1,5 @@
 #include "main.hpp"
+#include <algorithm>
 #include <cerrno>
 
 #include <fcntl.h>
@@ -9,6 +10,10 @@
 #include <qlogging.h>
 #include <qtenvironmentvariables.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <sys/resource.h>
+#include <sys/syslimits.h>
+#endif
 
 #include "../core/instanceinfo.hpp"
 #include "../core/logging.hpp"
@@ -77,6 +82,21 @@ void checkCrashRelaunch(char** argv) {
 #endif
 }
 
+#ifdef __APPLE__
+// File watching can hold a descriptor per watched path and the default soft
+// limit on macOS is 256, which larger configurations exceed.
+void raiseFileLimit() {
+	struct rlimit limit {};
+	if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return;
+
+	auto wanted = std::min(limit.rlim_max, static_cast<rlim_t>(OPEN_MAX));
+	if (limit.rlim_cur >= wanted) return;
+
+	limit.rlim_cur = wanted;
+	setrlimit(RLIMIT_NOFILE, &limit);
+}
+#endif
+
 } // namespace
 
 int DAEMON_PIPE = -1; // NOLINT
@@ -121,6 +141,10 @@ int main(int argc, char** argv) {
 
 #if CRASH_HANDLER
 	qsCheckCrash(argc, argv);
+#endif
+
+#ifdef __APPLE__
+	raiseFileLimit();
 #endif
 
 	checkCrashRelaunch(argv);
