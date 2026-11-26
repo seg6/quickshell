@@ -100,6 +100,8 @@ public:
 		None = 0,
 		Wifi = 1,
 		Wired = 2,
+		/// A tunnel carrying traffic to a private network. Reported by the macOS backend.
+		Vpn = 3,
 	};
 	Q_ENUM(Enum);
 	Q_INVOKABLE static QString toString(qs::network::DeviceType::Enum type);

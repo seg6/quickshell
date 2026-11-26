@@ -81,6 +81,30 @@ bool hasAddress(SCDynamicStoreRef store, const QString& interface) {
 	return false;
 }
 
+// Tunnel interfaces that carry IPv4, by name, with their address. macOS keeps a
+// few tunnels of its own around that only ever have link-local IPv6 addresses,
+// which is what tells them apart from a VPN that is up.
+QHash<QString, QString> activeTunnels(SCDynamicStoreRef store) {
+	auto tunnels = QHash<QString, QString>();
+
+	NSArray* keys = CFBridgingRelease(SCDynamicStoreCopyKeyList(
+	    store,
+	    CFSTR("State:/Network/Interface/(utun|ipsec|ppp|tun|tap)[0-9]+/IPv4")
+	));
+
+	for (NSString* key in keys) {
+		auto* parts = [key componentsSeparatedByString:@"/"];
+		if ([parts count] < 4) continue;
+
+		NSArray* addresses = storeValue(store, key)[@"Addresses"];
+		if ([addresses count] == 0) continue;
+
+		tunnels.insert(QString::fromNSString(parts[3]), QString::fromNSString(addresses[0]));
+	}
+
+	return tunnels;
+}
+
 NetworkConnectivity::Enum connectivity(SCDynamicStoreRef store) {
 	// A primary service means the system has picked a route to the internet.
 	auto* global = storeValue(store, @"State:/Network/Global/IPv4");
@@ -198,11 +222,13 @@ void MacNetworkBackend::refresh() {
 	if (store == nullptr) return;
 
 	auto interfaces = hardwareInterfaces();
+	auto tunnels = activeTunnels(store);
 
 	for (auto it = this->devices.begin(); it != this->devices.end();) {
-		auto present = std::ranges::any_of(interfaces, [&](const InterfaceInfo& info) {
-			return info.name == it.key();
-		});
+		auto present = tunnels.contains(it.key())
+		            || std::ranges::any_of(interfaces, [&](const InterfaceInfo& info) {
+			               return info.name == it.key();
+		               });
 
 		if (present) {
 			++it;
@@ -277,6 +303,19 @@ void MacNetworkBackend::refresh() {
 				);
 			}
 		}
+
+		if (created) emit this->deviceAdded(device);
+	}
+
+	// A tunnel only exists while it is up, so it is a device for as long as that.
+	for (auto it = tunnels.begin(); it != tunnels.end(); ++it) {
+		auto*& device = this->devices[it.key()];
+		auto created = device == nullptr;
+		if (created) device = new NetworkDevice(DeviceType::Vpn, this);
+
+		device->bindableName().setValue(it.key());
+		device->bindableAddress().setValue(it.value());
+		device->bindableState().setValue(ConnectionState::Connected);
 
 		if (created) emit this->deviceAdded(device);
 	}

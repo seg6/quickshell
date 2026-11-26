@@ -52,6 +52,7 @@ QString DeviceType::toString(DeviceType::Enum type) {
 	case None: return QStringLiteral("None");
 	case Wifi: return QStringLiteral("Wifi");
 	case Wired: return QStringLiteral("Wired");
+	case Vpn: return QStringLiteral("Vpn");
 	default: return QStringLiteral("Unknown");
 	}
 }
