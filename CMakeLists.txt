@@ -116,7 +116,7 @@ if (NOT CMAKE_BUILD_TYPE)
 	set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-set(QT_FPDEPS Gui Qml Quick QuickControls2 Widgets ShaderTools)
+set(QT_FPDEPS Gui Qml Quick QuickControls2 Widgets ShaderTools Network)
 set(QT_PRIVDEPS QuickPrivate)
 
 include(cmake/pch.cmake)
@@ -125,10 +125,6 @@ if (BUILD_TESTING)
 	enable_testing()
 	add_definitions(-DQS_TEST)
 	list(APPEND QT_FPDEPS Test)
-endif()
-
-if (SOCKETS)
-	list(APPEND QT_FPDEPS Network)
 endif()
 
 if (WAYLAND)
