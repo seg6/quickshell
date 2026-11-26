@@ -247,6 +247,14 @@ int launch(const LaunchArgs& args, char** argv) {
 	// This gets worse the more windows are open, as repaints trigger on all of them for
 	// some reason. See QTBUG-126099 for details.
 
+#ifdef __APPLE__
+	// Each window otherwise waits for the display to refresh when it presents a
+	// frame, one after another, so a shell with four windows on screen animates at
+	// a quarter of the display's rate. Qt already paces frames to the display on
+	// macOS, which makes the wait unnecessary.
+	if (!qEnvironmentVariableIsSet("QSG_NO_VSYNC")) qputenv("QSG_NO_VSYNC", "1");
+#endif
+
 	// if (!qEnvironmentVariableIsSet("QSG_USE_SIMPLE_ANIMATION_DRIVER")) {
 	// 	qputenv("QSG_USE_SIMPLE_ANIMATION_DRIVER", "1");
 	// }
