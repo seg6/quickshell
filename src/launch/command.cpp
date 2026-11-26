@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <string>
 #include <utility>
 
 #include <qconfig.h>
@@ -32,6 +34,13 @@
 #include "../io/ipccomm.hpp"
 #include "../ipc/ipc.hpp"
 #include "launch_p.hpp"
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#include <spawn.h>
+
+extern char** environ; // NOLINT
+#endif
 
 namespace qs::launch {
 
@@ -490,6 +499,57 @@ int launchFromCommand(CommandState& cmd) {
 	);
 }
 
+#ifdef __APPLE__
+constexpr const char* DAEMON_PIPE_ENV = "__QUICKSHELL_DAEMON_PIPE";
+
+// macOS does not allow a process to keep running after fork() without exec() once
+// system frameworks are loaded, so the daemon is a fresh copy of this executable.
+// It reports its exit code over the inherited pipe like the forked daemon does.
+int spawnDaemon(char** argv) {
+	auto closepipes = std::array<int, 2>();
+	if (pipe(closepipes.data()) == -1) {
+		qFatal().nospace() << "Failed to create messaging pipes for daemon with error " << errno << ": "
+		                   << qt_error_string();
+	}
+
+	auto path = std::array<char, 4096>();
+	auto pathSize = static_cast<uint32_t>(path.size());
+	if (_NSGetExecutablePath(path.data(), &pathSize) != 0) {
+		qFatal() << "Failed to find the quickshell executable to launch the daemon.";
+	}
+
+	setenv(DAEMON_PIPE_ENV, std::to_string(closepipes[1]).c_str(), 1); // NOLINT
+
+	posix_spawn_file_actions_t actions;
+	posix_spawn_file_actions_init(&actions);
+	posix_spawn_file_actions_addclose(&actions, closepipes[0]);
+
+	posix_spawnattr_t attrs;
+	posix_spawnattr_init(&attrs);
+	posix_spawnattr_setflags(&attrs, POSIX_SPAWN_SETSID);
+
+	pid_t pid = 0;
+	auto r = posix_spawn(&pid, path.data(), &actions, &attrs, argv, environ);
+
+	posix_spawn_file_actions_destroy(&actions);
+	posix_spawnattr_destroy(&attrs);
+	unsetenv(DAEMON_PIPE_ENV); // NOLINT
+
+	if (r != 0) {
+		qFatal().nospace() << "Failed to spawn daemon with error " << r << ": " << qt_error_string(r);
+	}
+
+	close(closepipes[1]);
+
+	int ret = 0;
+	if (read(closepipes[0], &ret, sizeof(int)) == -1) {
+		qFatal() << "Failed to wait for daemon launch (it may have crashed)";
+	}
+
+	return ret;
+}
+#endif
+
 } // namespace
 
 int runCommand(int argc, char** argv) {
@@ -508,6 +568,15 @@ int runCommand(int argc, char** argv) {
 		return 0;
 	}
 
+#ifdef __APPLE__
+	if (auto pipeFd = qEnvironmentVariable(DAEMON_PIPE_ENV); !pipeFd.isEmpty()) {
+		// This is the spawned daemon.
+		DAEMON_PIPE = pipeFd.toInt();
+		qunsetenv(DAEMON_PIPE_ENV);
+	} else if (state.misc.daemonize) {
+		return spawnDaemon(argv);
+	}
+#else
 	// Has to happen before extra threads are spawned.
 	if (state.misc.daemonize) {
 		auto closepipes = std::array<int, 2>();
@@ -539,6 +608,7 @@ int runCommand(int argc, char** argv) {
 			return ret;
 		}
 	}
+#endif
 
 	{
 		auto level = state.log.verbosity == 0 ? QtWarningMsg
