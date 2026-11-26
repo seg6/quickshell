@@ -12,16 +12,26 @@ namespace qs::macos::permissions {
 
 namespace {
 
-// A file only readable with full disk access. Trying to open it is also what
-// makes macOS list the application under Full Disk Access.
+// Files only readable with full disk access. Trying to open one is also what
+// makes macOS list the application under Full Disk Access. Which of them exist
+// differs between macOS versions, so being able to open any of them counts.
 bool canReadProtectedFiles() {
-	auto* path = [NSHomeDirectory()
-	    stringByAppendingPathComponent:@"Library/Application Support/com.apple.TCC/TCC.db"];
+	NSArray<NSString*>* paths = @[
+		@"/Library/Application Support/com.apple.TCC/TCC.db",
+		[NSHomeDirectory()
+		    stringByAppendingPathComponent:@"Library/Application Support/com.apple.TCC/TCC.db"],
+		[NSHomeDirectory() stringByAppendingPathComponent:
+		                       @"Library/Group Containers/group.com.apple.usernoted/db2/db"],
+	];
 
-	auto fd = open([path fileSystemRepresentation], O_RDONLY);
-	if (fd == -1) return false;
-	close(fd);
-	return true;
+	for (NSString* path in paths) {
+		auto fd = open([path fileSystemRepresentation], O_RDONLY);
+		if (fd == -1) continue;
+		close(fd);
+		return true;
+	}
+
+	return false;
 }
 
 CLLocationManager* locationManager() {

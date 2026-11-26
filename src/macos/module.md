@@ -15,5 +15,6 @@ headers = [
 	"tray/tray.hpp",
 	"screencopy/view.hpp",
 	"permissions/permissions.hpp",
+	"notifications/notifications.hpp",
 ]
 -----
