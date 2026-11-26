@@ -48,6 +48,8 @@ add_library(quickshell-macos-init OBJECT init.cpp)
 
 target_link_libraries(quickshell-macos PRIVATE
 	Qt::Quick
+	# QWindowSystemInterface, for handing Qt the pointer events it drops.
+	Qt::GuiPrivate
 	"-framework AppKit"
 	"-framework ApplicationServices"
 	"-framework AudioToolbox"

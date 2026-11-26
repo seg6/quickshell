@@ -5,6 +5,7 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #include <qguiapplication.h>
 #include <qhash.h>
+#include <qpa/qwindowsysteminterface.h>
 #include <qpointer.h>
 #include <qscreen.h>
 #include <qwindow.h>
@@ -55,6 +56,83 @@ QRect flipRect(NSRect rect) {
 	auto bottom = qRound(primaryHeight - NSMinY(rect));
 
 	return QRect(left, top, right - left, bottom - top);
+}
+
+// Qt drops pointer movement, and the enter and leave that go with it, whenever
+// its application is not active (see mouseMovedImpl in qnsview_mouse.mm). A shell
+// is never active, so nothing in a panel would react to the pointer until a
+// button is held down. AppKit still delivers the events, as Qt's tracking areas
+// are always active, so they are picked up on their way in and handed to Qt.
+QHash<quintptr, QPointer<QWindow>> hoverWindows; // NOLINT
+QPointer<QWindow> hoveredWindow;                 // NOLINT
+id hoverMonitor = nil;                           // NOLINT
+
+void leaveHovered() {
+	if (hoveredWindow) QWindowSystemInterface::handleLeaveEvent(hoveredWindow.data());
+	hoveredWindow = nullptr;
+}
+
+void trackHover(QWindow* window, NSWindow* native) {
+	hoverWindows.insert(reinterpret_cast<quintptr>((__bridge void*) native), window);
+	if (hoverMonitor != nil) return;
+
+	auto mask = NSEventMaskMouseMoved | NSEventMaskMouseEntered | NSEventMaskMouseExited;
+
+	hoverMonitor = [NSEvent
+	    addLocalMonitorForEventsMatchingMask:mask
+	                                 handler:^NSEvent*(NSEvent* event) {
+		                                 // Qt handles all of this itself while the application is active.
+		                                 if ([NSApp isActive]) return event;
+
+		                                 NSWindow* native = [event window];
+		                                 auto window = hoverWindows.value(
+		                                     reinterpret_cast<quintptr>((__bridge void*) native)
+		                                 );
+
+		                                 if (window == nullptr || window->handle() == nullptr
+		                                     || window->flags().testFlag(Qt::WindowTransparentForInput))
+		                                 {
+			                                 return event;
+		                                 }
+
+		                                 if ([event type] == NSEventTypeMouseExited) {
+			                                 if (hoveredWindow == window) leaveHovered();
+			                                 return event;
+		                                 }
+
+		                                 // Window coordinates start at the bottom left, Qt's at the top left.
+		                                 auto point = [event locationInWindow];
+		                                 auto local = QPointF(
+		                                     point.x,
+		                                     [[native contentView] frame].size.height - point.y
+		                                 );
+		                                 auto global = local + QPointF(window->geometry().topLeft());
+
+		                                 if (hoveredWindow != window) {
+			                                 leaveHovered();
+			                                 hoveredWindow = window;
+			                                 QWindowSystemInterface::handleEnterEvent(
+			                                     window.data(),
+			                                     local,
+			                                     global
+			                                 );
+		                                 }
+
+		                                 if ([event type] == NSEventTypeMouseMoved) {
+			                                 QWindowSystemInterface::handleMouseEvent(
+			                                     window.data(),
+			                                     static_cast<ulong>([event timestamp] * 1000),
+			                                     local,
+			                                     global,
+			                                     Qt::NoButton,
+			                                     Qt::NoButton,
+			                                     QEvent::MouseMove,
+			                                     QGuiApplication::keyboardModifiers()
+			                                 );
+		                                 }
+
+		                                 return event;
+	                                 }];
 }
 
 // The most recently active application other than this one, which is where
@@ -202,27 +280,7 @@ void configurePanel(QWindow* window, const PanelOptions& options) {
 	[native setMovable:NO];
 	[native setHidesOnDeactivate:NO];
 
-	// Qt asks for pointer movement only while its application is active, which a
-	// shell never is. Without movement nothing in a panel can react to the pointer
-	// being over it until a button is held down.
-	auto* view = [native contentView];
-	auto wanted = NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingCursorUpdate
-	            | NSTrackingInVisibleRect | NSTrackingActiveAlways;
-
-	auto alreadyTracking = false;
-	for (NSTrackingArea* area in [[view trackingAreas] copy]) {
-		if ([area owner] != view) continue;
-
-		if (([area options] & NSTrackingActiveAlways) != 0) alreadyTracking = true;
-		else [view removeTrackingArea:area];
-	}
-
-	if (!alreadyTracking) {
-		[view addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
-		                                                   options:wanted
-		                                                     owner:view
-		                                                  userInfo:nil]];
-	}
+	trackHover(window, native);
 
 	// Panels are created as Qt::Tool windows, which Qt backs with an NSPanel. A
 	// non-activating panel can take the keyboard without this application becoming
