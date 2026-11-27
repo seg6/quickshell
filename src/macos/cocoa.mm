@@ -422,20 +422,33 @@ namespace {
 // Takes the window off screen and puts it back where it was among its siblings,
 // which is the one thing that reliably makes a window give up the keyboard.
 void cycleOffScreen(NSWindow* native) {
+	static const char CYCLING = 0; // NOLINT
+
 	// Qt stops drawing a window while it is off screen and shows its last frame
 	// when it returns, so the window is kept transparent until a fresh frame
-	// had time to arrive.
+	// had time to arrive. A second cycle within that time must not take the
+	// transparency for the window's own, or it would stay invisible for good.
+	auto cycling = objc_getAssociatedObject(native, &CYCLING) != nil;
 	auto alpha = [native alphaValue];
 
-	[native setAlphaValue:0];
+	if (!cycling) {
+		objc_setAssociatedObject(native, &CYCLING, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+		[native setAlphaValue:0];
+	}
+
 	[native orderOut:nil];
 	[native orderFront:nil];
 	restackPanels([native level]);
 
+	if (cycling) return;
+
 	dispatch_after(
 	    dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(120 * NSEC_PER_MSEC)),
 	    dispatch_get_main_queue(),
-	    ^{ [native setAlphaValue:alpha]; }
+	    ^{
+		    [native setAlphaValue:alpha];
+		    objc_setAssociatedObject(native, &CYCLING, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+	    }
 	);
 }
 
