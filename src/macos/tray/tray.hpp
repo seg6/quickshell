@@ -50,6 +50,9 @@ class MacSystemTrayItem: public QObject {
 	Q_PROPERTY(bool hasMenu READ yes CONSTANT);
 	/// Always true, see @@hasMenu.
 	Q_PROPERTY(bool onlyMenu READ yes CONSTANT);
+	/// Always 1 (active): macOS only has items that are shown. Present for
+	/// parity with SystemTrayItem, as is the signal.
+	Q_PROPERTY(qint32 status READ active NOTIFY statusChanged);
 	// clang-format on
 	QML_ELEMENT;
 	QML_UNCREATABLE("MacSystemTrayItem objects are created by MacSystemTray");
@@ -70,12 +73,14 @@ public:
 	[[nodiscard]] QString appId() const { return this->data.appId; }
 	[[nodiscard]] QString icon() const { return "image://icon/" + this->data.appPath; }
 	[[nodiscard]] QRect geometry() const { return this->data.geometry; }
-	[[nodiscard]] bool yes() const { return true; } // NOLINT
+	[[nodiscard]] bool yes() const { return true; }   // NOLINT
+	[[nodiscard]] qint32 active() const { return 1; } // NOLINT
 
 	TrayItemData data;
 
 signals:
 	void changed();
+	void statusChanged();
 };
 
 ///! Items other applications keep in the menu bar.

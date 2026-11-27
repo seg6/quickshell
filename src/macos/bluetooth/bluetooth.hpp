@@ -25,6 +25,20 @@ class MacBluetoothDevice: public QObject {
 	Q_PROPERTY(bool connected READ connected WRITE setConnected NOTIFY changed);
 	/// Always true: only paired devices are listed.
 	Q_PROPERTY(bool paired READ paired CONSTANT);
+	/// The same as @@name. Present for parity with BluetoothDevice.
+	Q_PROPERTY(QString deviceName READ name NOTIFY changed);
+	/// 1 while connected and 0 otherwise, matching BluetoothDeviceState.
+	Q_PROPERTY(qint32 state READ state NOTIFY changed);
+	/// Always true, as @@paired. Present for parity with BluetoothDevice.
+	Q_PROPERTY(bool bonded READ paired CONSTANT);
+	/// Always true: macOS trusts every device it is paired with.
+	Q_PROPERTY(bool trusted READ paired CONSTANT);
+	/// Always false. Present for parity with BluetoothDevice.
+	Q_PROPERTY(bool blocked READ no CONSTANT);
+	/// Always false: devices are paired in System Settings.
+	Q_PROPERTY(bool pairing READ no CONSTANT);
+	/// Always false: macOS does not tell applications a device's charge.
+	Q_PROPERTY(bool batteryAvailable READ no CONSTANT);
 	// clang-format on
 	QML_ELEMENT;
 	QML_UNCREATABLE("MacBluetoothDevice objects are created by MacBluetooth");
@@ -39,6 +53,8 @@ public:
 	[[nodiscard]] bool connected() const { return this->mConnected; }
 	void setConnected(bool connected);
 	[[nodiscard]] bool paired() const { return true; } // NOLINT
+	[[nodiscard]] bool no() const { return false; }    // NOLINT
+	[[nodiscard]] qint32 state() const { return this->mConnected ? 1 : 0; }
 
 	Q_INVOKABLE void connect();
 	Q_INVOKABLE void disconnect();

@@ -64,13 +64,31 @@ class WindowManagerQml: public QObject {
 	QML_SINGLETON;
 	// clang-format off
 	/// All windowsets tracked by the WM across all projections.
-	Q_PROPERTY(QList<qs::wm::Windowset*> windowsets READ default BINDABLE bindableWindowsets);
+	Q_PROPERTY(QList<qs::wm::Windowset*> windowsets READ default NOTIFY windowsetsChanged BINDABLE bindableWindowsets);
 	/// All windowset projections tracked by the WM. Does not include
 	/// internal projections from @@screenProjection().
-	Q_PROPERTY(QList<qs::wm::WindowsetProjection*> windowsetProjections READ default BINDABLE bindableWindowsetProjections);
+	Q_PROPERTY(QList<qs::wm::WindowsetProjection*> windowsetProjections READ default NOTIFY windowsetProjectionsChanged BINDABLE bindableWindowsetProjections);
 	// clang-format on
 
 public:
+	explicit WindowManagerQml(QObject* parent = nullptr): QObject(parent) {
+		// The properties are read from the window manager, so its change signals
+		// are passed on for handlers and Connections to attach to.
+		auto* wm = WindowManager::instance();
+		QObject::connect(
+		    wm,
+		    &WindowManager::windowsetsChanged,
+		    this,
+		    &WindowManagerQml::windowsetsChanged
+		);
+		QObject::connect(
+		    wm,
+		    &WindowManager::windowsetProjectionsChanged,
+		    this,
+		    &WindowManagerQml::windowsetProjectionsChanged
+		);
+	}
+
 	/// Returns an internal WindowsetProjection that covers a single screen and contains all
 	/// windowsets on that screen, regardless of the WM-specified projection. Depending on
 	/// how the WM lays out its actual projections, multiple ScreenProjections may contain
@@ -86,6 +104,10 @@ public:
 	[[nodiscard]] static QBindable<QList<WindowsetProjection*>> bindableWindowsetProjections() {
 		return WindowManager::instance()->bindableWindowsetProjections();
 	}
+
+signals:
+	void windowsetsChanged();
+	void windowsetProjectionsChanged();
 };
 
 } // namespace qs::wm

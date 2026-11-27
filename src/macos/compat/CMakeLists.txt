@@ -122,12 +122,15 @@ qt_add_qml_module(quickshell-macos-compat-bluetooth
 	VERSION 0.1
 	IMPORTS Quickshell.Macos
 	DEPENDENCIES QtQuick Quickshell
+	SOURCES bluetooth/types.hpp
 	QML_FILES
 		bluetooth/Bluetooth.qml
 		bluetooth/BluetoothAdapter.qml
 		bluetooth/BluetoothDeviceState.qml
 		bluetooth/BluetoothAdapterState.qml
 )
+target_include_directories(quickshell-macos-compat-bluetooth PRIVATE bluetooth ../bluetooth)
+target_link_libraries(quickshell-macos-compat-bluetooth PRIVATE Qt::Quick quickshell-macos)
 install_qml_module(quickshell-macos-compat-bluetooth)
 target_link_libraries(quickshell PRIVATE quickshell-macos-compat-bluetoothplugin)
 
