@@ -263,6 +263,26 @@ namespace {
 
 const char PANEL_KEY = 0; // NOLINT
 
+// Panels in the order they were created, which is the order they stack in:
+// macOS puts a window in front of the others at its level whenever it is
+// shown, raised to a level or made key, and a shell stacks its windows on
+// purpose (a bar's contents above the window that draws its background).
+NSPointerArray* panelOrder() {
+	static NSPointerArray* order = nil; // NOLINT
+	if (order == nil) order = [NSPointerArray weakObjectsPointerArray];
+	return order;
+}
+
+void restackPanels(NSInteger level) {
+	NSWindow* below = nil;
+
+	for (NSWindow* panel in panelOrder()) {
+		if (panel == nil || ![panel isVisible] || [panel level] != level) continue;
+		if (below != nil) [panel orderWindow:NSWindowAbove relativeTo:[below windowNumber]];
+		below = panel;
+	}
+}
+
 // AppKit moves windows between the normal and the menu bar level out of the
 // strip the menu bar takes up, which on a display with a camera housing is the
 // whole band beside it, even while the menu bar is hidden. A panel is placed
@@ -333,7 +353,18 @@ void configurePanel(QWindow* window, const PanelOptions& options) {
 		behavior |= NSWindowCollectionBehaviorFullScreenNone;
 	}
 
-	[native setLevel:level];
+	auto known = false;
+	for (NSWindow* panel in panelOrder()) known = known || panel == native;
+	if (!known) [panelOrder() addPointer:(__bridge void*) native];
+
+	// Setting a level moves the window in front of the others there, so it is
+	// only done when it changes something, and the stack is put back after.
+	if (!known || [native level] != level) [native setLevel:level];
+
+	// Also when the level was already right: this runs when a window is shown,
+	// which puts it in front as well.
+	restackPanels(level);
+
 	[native setCollectionBehavior:behavior];
 	[native setHasShadow:NO];
 	[native setMovable:NO];
@@ -380,28 +411,44 @@ void takeFocus(QWindow* window) {
 	NSWindow* native = nativeWindow(window);
 	if (native == nil || [native isKeyWindow]) return;
 
-	[native makeKeyAndOrderFront:nil];
+	// Without moving it to the front where it is already on screen: a shell
+	// stacks its windows on purpose, and having the keyboard does not change that.
+	if ([native isVisible]) [native makeKeyWindow];
+	else [native makeKeyAndOrderFront:nil];
 }
 
-bool releaseFocus(QWindow* window) {
-	NSWindow* native = nativeWindow(window);
-	if (native == nil || ![native isKeyWindow] || ![native isVisible]) return false;
+namespace {
 
-	// A window cannot give up the keyboard by itself. Taking it off screen does,
-	// and the keyboard returns to the application in front. Qt stops drawing a
-	// window while it is off screen and shows its last frame when it returns, so
-	// the window is kept transparent until a fresh frame had time to arrive.
+// Takes the window off screen and puts it back where it was among its siblings,
+// which is the one thing that reliably makes a window give up the keyboard.
+void cycleOffScreen(NSWindow* native) {
+	// Qt stops drawing a window while it is off screen and shows its last frame
+	// when it returns, so the window is kept transparent until a fresh frame
+	// had time to arrive.
 	auto alpha = [native alphaValue];
+
 	[native setAlphaValue:0];
 	[native orderOut:nil];
 	[native orderFront:nil];
+	restackPanels([native level]);
 
 	dispatch_after(
 	    dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(120 * NSEC_PER_MSEC)),
 	    dispatch_get_main_queue(),
 	    ^{ [native setAlphaValue:alpha]; }
 	);
+}
 
+} // namespace
+
+bool releaseFocus(QWindow* window) {
+	NSWindow* native = nativeWindow(window);
+	if (native == nil || ![native isKeyWindow] || ![native isVisible]) return false;
+
+	// A window cannot give up the keyboard by itself, and activating the
+	// application in front again does not take it back either (tried: the
+	// panel stays key). Leaving the screen does.
+	cycleOffScreen(native);
 	return true;
 }
 
