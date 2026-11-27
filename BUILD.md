@@ -238,6 +238,14 @@ ad hoc signature does on every build.
 Dependencies: none beyond the base dependencies. With Homebrew: `cmake`, `ninja`, `qt`, `cli11`
 and `-DCMAKE_PREFIX_PATH=$(brew --prefix)`.
 
+#### Checking a macOS build
+
+`ci/macos-gate.sh` configures a separate build with tests on, builds it, runs
+the tests and fails on any warning in `src/macos`. Run it before installing,
+after rebasing onto a new upstream release (`git fetch upstream && git rebase
+upstream/master`), and after Homebrew updates Qt: a new Qt can change what a
+configuration sees, as 6.12 did by adding a `Color` singleton to QtQuick.
+
 #### Starting the shell on macOS
 
 macOS gives a process timely wakeups according to what started it, and a shell
