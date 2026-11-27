@@ -61,6 +61,7 @@ target_link_libraries(quickshell-macos PRIVATE
 	"-framework CoreLocation"
 	"-framework IOBluetooth"
 	"-framework IOKit"
+	"-framework QuartzCore"
 	"-framework ScreenCaptureKit"
 	sqlite3
 )

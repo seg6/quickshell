@@ -22,8 +22,10 @@ namespace qs::macos::blur {
 /// }
 /// ```
 ///
-/// macOS blurs behind a whole window or not at all, so the shape of the region is
-/// not used: any region turns the blur on and null turns it off.
+/// An empty region, or one covering the window, blurs behind all of it with the
+/// given @@blurRadius. A shape within the window is blurred by a system view
+/// instead, which follows the region but picks its own strength and adds the
+/// light or dark tint macOS gives its own translucent surfaces.
 class BackgroundEffect: public QObject {
 	Q_OBJECT;
 	// clang-format off

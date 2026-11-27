@@ -1,15 +1,22 @@
 #include "cocoa.hpp"
+#include <array>
 
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <QuartzCore/QuartzCore.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#include <dlfcn.h>
 #import <objc/runtime.h>
 #include <qguiapplication.h>
 #include <qhash.h>
+#include <qloggingcategory.h>
 #include <qpa/qwindowsysteminterface.h>
 #include <qpointer.h>
+#include <qregion.h>
 #include <qscreen.h>
 #include <qwindow.h>
+
+#include "../core/logcat.hpp"
 
 // Private window server calls for reading spaces. There is no public equivalent.
 extern "C" {
@@ -454,26 +461,231 @@ void cycleOffScreen(NSWindow* native) {
 
 } // namespace
 
+namespace {
+
+QS_LOGGING_CATEGORY(logCocoa, "quickshell.macos.cocoa", QtWarningMsg);
+
+// The window server calls window managers use to give a window of another
+// application the keyboard. They are not public, so they are looked up when
+// first needed, and everything here does without them if they are gone.
+struct KeyHandoff {
+	using SetFront = int (*)(ProcessSerialNumber*, uint32_t, uint32_t);
+	using PostEvent = int (*)(ProcessSerialNumber*, uint8_t*);
+	using ProcessFor = OSStatus (*)(pid_t, ProcessSerialNumber*);
+
+	SetFront setFront = nullptr;
+	PostEvent postEvent = nullptr;
+	ProcessFor processFor = nullptr;
+
+	KeyHandoff() {
+		auto* skylight =
+		    dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY);
+
+		if (skylight != nullptr) {
+			// NOLINTBEGIN
+			this->setFront =
+			    reinterpret_cast<SetFront>(dlsym(skylight, "_SLPSSetFrontProcessWithOptions"));
+			this->postEvent = reinterpret_cast<PostEvent>(dlsym(skylight, "SLPSPostEventRecordTo"));
+			// NOLINTEND
+		}
+
+		// NOLINTNEXTLINE
+		this->processFor = reinterpret_cast<ProcessFor>(dlsym(RTLD_DEFAULT, "GetProcessForPID"));
+	}
+
+	[[nodiscard]] bool available() const {
+		return this->setFront != nullptr && this->postEvent != nullptr && this->processFor != nullptr;
+	}
+};
+
+// The frontmost ordinary window of a process, or 0.
+uint32_t topWindowOf(pid_t pid) {
+	NSArray* windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+	    kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+	    kCGNullWindowID
+	));
+
+	// Front to back.
+	for (NSDictionary* info in windows) {
+		if ([info[(__bridge NSString*) kCGWindowOwnerPID] intValue] != pid) continue;
+		if ([info[(__bridge NSString*) kCGWindowLayer] intValue] != 0) continue;
+		return [info[(__bridge NSString*) kCGWindowNumber] unsignedIntValue];
+	}
+
+	return 0;
+}
+
+// Gives the keyboard to the front window of the application the user is
+// working in, which stays in front the whole time a panel has the keyboard.
+bool handKeyboardToFrontApp() {
+	static const auto handoff = KeyHandoff();
+	if (!handoff.available()) return false;
+
+	auto* front = [[NSWorkspace sharedWorkspace] frontmostApplication];
+	if (front == nil || [front isEqual:[NSRunningApplication currentApplication]]) return false;
+
+	auto window = topWindowOf([front processIdentifier]);
+	if (window == 0) return false;
+
+	ProcessSerialNumber process;
+	if (handoff.processFor([front processIdentifier], &process) != noErr) return false;
+
+	// As if the user had picked the window, without raising any other.
+	constexpr uint32_t USER_GENERATED = 0x200;
+	handoff.setFront(&process, window, USER_GENERATED);
+
+	// A pair of records telling the application that this window became key.
+	for (uint8_t phase: {0x01, 0x02}) {
+		auto record = std::array<uint8_t, 0xf8> {};
+		record[0x04] = 0xf8;
+		record[0x08] = phase;
+		record[0x3a] = 0x10;
+		memcpy(&record[0x3c], &window, sizeof(window));
+		memset(&record[0x20], 0xff, 0x10);
+		handoff.postEvent(&process, record.data());
+	}
+
+	return true;
+}
+
+} // namespace
+
 bool releaseFocus(QWindow* window) {
 	NSWindow* native = nativeWindow(window);
 	if (native == nil || ![native isKeyWindow] || ![native isVisible]) return false;
 
 	// A window cannot give up the keyboard by itself, and activating the
 	// application in front again does not take it back either (tried: the
-	// panel stays key). Leaving the screen does.
+	// panel stays key). The window server can be told to give it to that
+	// application's window, which leaves the panel on screen untouched.
+	if (handKeyboardToFrontApp()) {
+		qCDebug(logCocoa) << "Handed the keyboard to the application in front";
+		[native resignKeyWindow];
+		return true;
+	}
+
+	qCDebug(logCocoa) << "Cycling a panel off screen to release the keyboard";
+
+	// Without that, or with nothing in front to give it to, leaving the screen
+	// for a moment is what makes a window let go.
 	cycleOffScreen(native);
 	return true;
 }
 
-void setBackgroundBlur(QWindow* window, int radius) {
-	NSWindow* native = nativeWindow(window);
-	if (native == nil || CGSSetWindowBackgroundBlurRadius == nullptr) return;
+namespace {
 
-	CGSSetWindowBackgroundBlurRadius(
-	    CGSMainConnectionID(),
-	    static_cast<int>([native windowNumber]),
-	    std::max(radius, 0)
+const char BLUR_KEY = 0; // NOLINT
+
+// The window that carries a shaped blur for `native`, if it has one.
+NSWindow* blurWindowOf(NSWindow* native) { return objc_getAssociatedObject(native, &BLUR_KEY); }
+
+void removeBlurWindow(NSWindow* native) {
+	NSWindow* blur = blurWindowOf(native);
+	if (blur == nil) return;
+
+	[native removeChildWindow:blur];
+	[blur orderOut:nil];
+	objc_setAssociatedObject(native, &BLUR_KEY, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+} // namespace
+
+void setBackgroundBlur(QWindow* window, int radius, const QRegion& region) {
+	NSWindow* native = nativeWindow(window);
+	if (native == nil) return;
+
+	auto whole = region.isNull();
+	auto wholeRadius = whole ? std::max(radius, 0) : 0;
+
+	// The window server blurs behind a whole window, which is the cheap way and
+	// the one that honors the radius.
+	if (CGSSetWindowBackgroundBlurRadius != nullptr) {
+		CGSSetWindowBackgroundBlurRadius(
+		    CGSMainConnectionID(),
+		    static_cast<int>([native windowNumber]),
+		    wholeRadius
+		);
+	}
+
+	if (whole || radius <= 0 || region.isEmpty() || ![native isVisible]) {
+		removeBlurWindow(native);
+		return;
+	}
+
+	// For a part of the window it has no call. A window of its own right behind
+	// this one does that instead: it follows this one around, takes no input and
+	// holds a view that blurs what is behind it, masked to the region.
+	NSWindow* blur = blurWindowOf(native);
+	NSVisualEffectView* effect = nil;
+
+	if (blur == nil) {
+		blur = [[NSWindow alloc] initWithContentRect:[native frame]
+		                                   styleMask:NSWindowStyleMaskBorderless
+		                                     backing:NSBackingStoreBuffered
+		                                       defer:NO];
+		[blur setReleasedWhenClosed:NO];
+		[blur setOpaque:NO];
+		[blur setBackgroundColor:[NSColor clearColor]];
+		[blur setHasShadow:NO];
+		[blur setIgnoresMouseEvents:YES];
+		[blur setAnimationBehavior:NSWindowAnimationBehaviorNone];
+
+		effect = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+		[effect setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
+		// Blurs whether or not this application is the active one, which a shell never is.
+		[effect setState:NSVisualEffectStateActive];
+		[effect setMaterial:NSVisualEffectMaterialUnderWindowBackground];
+		[[blur contentView] addSubview:effect];
+
+		objc_setAssociatedObject(native, &BLUR_KEY, blur, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+	} else {
+		effect = static_cast<NSVisualEffectView*>([[[blur contentView] subviews] firstObject]);
+	}
+
+	if ([blur level] != [native level]) [blur setLevel:[native level]];
+	[blur setCollectionBehavior:[native collectionBehavior]];
+	if (!NSEqualRects([blur frame], [native frame])) [blur setFrame:[native frame] display:NO];
+
+	// The view covers the region's bounds and is masked to its shape within
+	// them. A region that only moves, as one following an animated item does,
+	// then costs moving a view, and the mask is drawn again only for a new shape.
+	auto bounds = region.boundingRect();
+	auto shape = region.translated(-bounds.topLeft());
+
+	auto height = [native frame].size.height;
+	auto frame = NSMakeRect(
+	    bounds.x(),
+	    height - bounds.y() - bounds.height(),
+	    bounds.width(),
+	    bounds.height()
 	);
+
+	[CATransaction begin];
+	[CATransaction setDisableActions:YES];
+	if (!NSEqualRects([effect frame], frame)) [effect setFrame:frame];
+
+	static QHash<void*, QRegion> shapes; // NOLINT
+	auto& known = shapes[(__bridge void*) effect];
+
+	if (known != shape) {
+		known = shape;
+
+		// Drawn when the view needs it, at the resolution of the screen it is on.
+		[effect setMaskImage:[NSImage imageWithSize:frame.size
+		                                    flipped:YES
+		                             drawingHandler:^BOOL(NSRect) {
+			                             [[NSColor blackColor] setFill];
+			                             for (const auto& rect: shape) {
+				                             NSRectFill(
+				                                 NSMakeRect(rect.x(), rect.y(), rect.width(), rect.height())
+				                             );
+			                             }
+			                             return YES;
+		                             }]];
+	}
+	[CATransaction commit];
+
+	if ([blur parentWindow] != native) [native addChildWindow:blur ordered:NSWindowBelow];
 }
 
 void setInputRegion(QWindow* window, const QRegion& region) {

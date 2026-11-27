@@ -47,7 +47,10 @@ bool releaseFocus(QWindow* window);
 
 // Blurs what is behind the window. A radius of 0 removes the blur. Uses a private
 // window server call, and does nothing if macOS ever stops providing it.
-void setBackgroundBlur(QWindow* window, int radius);
+// Blurs what is behind the window. A null region means all of it, and is the
+// only case where the radius can be chosen: a shape is blurred by a system
+// view, which decides how strongly by itself. A radius of 0 removes the blur.
+void setBackgroundBlur(QWindow* window, int radius, const QRegion& region = QRegion());
 
 // Limits mouse input to a region of the window without clipping its contents.
 // A null region accepts input everywhere.
