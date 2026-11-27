@@ -29,7 +29,8 @@ ours=$(grep -c "src/macos/.*warning:" "$log" || true)
 theirs=$(grep "warning:" "$log" | grep -vc "src/macos/" || true)
 echo "warnings: $ours in src/macos, $theirs elsewhere"
 
-ctest --test-dir "$build" --output-on-failure >>"$log" 2>&1 || { tail -40 "$log"; echo "macos-gate: tests failed" >&2; exit 1; }
+# Headless, so the tests do not put windows on the screen of whoever is using the Mac.
+QT_QPA_PLATFORM=offscreen ctest --test-dir "$build" --output-on-failure >>"$log" 2>&1 || { tail -40 "$log"; echo "macos-gate: tests failed" >&2; exit 1; }
 grep -E "tests passed|tests failed" "$log" | tail -1
 
 "$build/src/Quickshell.app/Contents/MacOS/Quickshell" --version >/dev/null || { echo "macos-gate: the built binary does not start" >&2; exit 1; }

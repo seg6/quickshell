@@ -37,7 +37,9 @@ void TestProcess::testExec() {
 	QVERIFY(process.isRunning());
 	QVERIFY(startedSpy.wait(100));
 
-	process.exec({"true"});
+	// Something that is still there to be found running: `true` is over in a
+	// few milliseconds, before the check below gets its turn.
+	process.exec({"sleep", "30"});
 
 	QVERIFY(exitedSpy.wait(100));
 	QVERIFY(startedSpy.wait(100));
