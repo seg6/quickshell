@@ -1,5 +1,6 @@
 #pragma once
 
+#include <qelapsedtimer.h>
 #include <qlist.h>
 #include <qobject.h>
 #include <qqmlintegration.h>
@@ -27,6 +28,8 @@ class Toplevel: public QObject {
 	Q_OBJECT;
 	// clang-format off
 	/// The bundle identifier of the application, which matches @@Quickshell.DesktopEntry.id.
+	/// The window server's number for the window, which is also the id AeroSpace gives it.
+	Q_PROPERTY(quint32 id READ windowId CONSTANT);
 	Q_PROPERTY(QString appId READ appId CONSTANT);
 	/// The name of the application.
 	Q_PROPERTY(QString appName READ appName CONSTANT);
@@ -52,6 +55,7 @@ public:
 	/// Bring the window's application to the front.
 	Q_INVOKABLE void activate();
 
+	[[nodiscard]] quint32 windowId() const { return this->id; }
 	[[nodiscard]] QString appId() const { return this->mAppId; }
 	[[nodiscard]] QString appName() const { return this->mAppName; }
 	[[nodiscard]] QString title() const { return this->mTitle; }
@@ -94,13 +98,15 @@ signals:
 
 private:
 	ToplevelManager();
+	void pace(bool changed);
 
 	QTimer pollTimer;
+	QElapsedTimer sinceChange;
 };
 
 ///! Windows of other applications.
 /// The counterpart of @@Quickshell.Wayland.ToplevelManager. macOS reports no
-/// window events to other applications, so the list is refreshed every second
+/// window events to other applications, so the list is looked at again a few times a second, and every frame while windows are moving
 /// and whenever another application comes to the front.
 class ToplevelManagerQml: public QObject {
 	Q_OBJECT;

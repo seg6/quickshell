@@ -16,6 +16,16 @@
 
 namespace qs::macos::toplevel {
 
+namespace {
+// macOS does not say when another application's window moves, so they are
+// looked at again and again: at a walking pace while nothing happens, and
+// every frame for a moment after something did, which is when a window is
+// being dragged, resized or rearranged and whatever follows it should keep up.
+constexpr int SLOW = 250;
+constexpr int FAST = 8;
+constexpr int FAST_FOR = 600;
+} // namespace
+
 void Toplevel::activate() { qs::macos::activateApp(this->pid); }
 
 QList<QuickshellScreenInfo*> Toplevel::screens() const {
@@ -37,17 +47,25 @@ ToplevelManager* ToplevelManager::instance() {
 ToplevelManager::ToplevelManager() {
 	qs::macos::onActiveAppChanged([this] { this->refresh(); });
 
-	this->pollTimer.setInterval(1000);
+	this->pollTimer.setInterval(SLOW);
 	QObject::connect(&this->pollTimer, &QTimer::timeout, this, &ToplevelManager::refresh);
 	this->pollTimer.start();
 
 	this->refresh();
 }
 
+void ToplevelManager::pace(bool changed) {
+	if (changed) this->sinceChange.start();
+	auto fast = this->sinceChange.isValid() && this->sinceChange.elapsed() < FAST_FOR;
+	auto interval = fast ? FAST : SLOW;
+	if (this->pollTimer.interval() != interval) this->pollTimer.setInterval(interval);
+}
+
 void ToplevelManager::refresh() {
 	auto windows = qs::macos::onScreenWindows();
 	auto wanted = QList<Toplevel*>();
 	Toplevel* active = nullptr;
+	auto changed = false;
 
 	for (const auto& window: windows) {
 		const auto& list = this->toplevels.valueList();
@@ -65,6 +83,7 @@ void ToplevelManager::refresh() {
 		if (toplevel->mGeometry != window.geometry) {
 			toplevel->mGeometry = window.geometry;
 			emit toplevel->geometryChanged();
+			changed = true;
 		}
 
 		// Windows come front to back, so the first of the active application is in front.
@@ -96,7 +115,10 @@ void ToplevelManager::refresh() {
 	if (active != this->activeToplevel) {
 		this->activeToplevel = active;
 		emit this->activeToplevelChanged();
+		changed = true;
 	}
+
+	this->pace(changed);
 }
 
 ToplevelManagerQml::ToplevelManagerQml(QObject* parent): QObject(parent) {
