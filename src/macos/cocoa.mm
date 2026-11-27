@@ -339,6 +339,13 @@ void configurePanel(QWindow* window, const PanelOptions& options) {
 	[native setMovable:NO];
 	[native setHidesOnDeactivate:NO];
 
+	// Left alone, macOS decides pixel by pixel: a click on a transparent part of
+	// the window falls through to whatever is below, down to the desktop. Saying
+	// either way turns that off, and a region, where there is one, decides instead.
+	if (!inputRegions.contains(window)) {
+		[native setIgnoresMouseEvents:window->flags().testFlag(Qt::WindowTransparentForInput)];
+	}
+
 	trackHover(window, native);
 
 	// Panels are created as Qt::Tool windows, which Qt backs with an NSPanel. A
@@ -376,9 +383,9 @@ void takeFocus(QWindow* window) {
 	[native makeKeyAndOrderFront:nil];
 }
 
-void releaseFocus(QWindow* window) {
+bool releaseFocus(QWindow* window) {
 	NSWindow* native = nativeWindow(window);
-	if (native == nil || ![native isKeyWindow] || ![native isVisible]) return;
+	if (native == nil || ![native isKeyWindow] || ![native isVisible]) return false;
 
 	// A window cannot give up the keyboard by itself. Taking it off screen does,
 	// and the keyboard returns to the application in front. Qt stops drawing a
@@ -394,6 +401,8 @@ void releaseFocus(QWindow* window) {
 	    dispatch_get_main_queue(),
 	    ^{ [native setAlphaValue:alpha]; }
 	);
+
+	return true;
 }
 
 void setBackgroundBlur(QWindow* window, int radius) {

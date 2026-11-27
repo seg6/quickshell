@@ -3,6 +3,7 @@
 
 #include <qevent.h>
 #include <qlist.h>
+#include <qloggingcategory.h>
 #include <qnamespace.h>
 #include <qobject.h>
 #include <qqmlengine.h>
@@ -14,14 +15,13 @@
 #include <qtypes.h>
 
 #include "../core/generation.hpp"
+#include "../core/logcat.hpp"
 #include "../core/qmlscreen.hpp"
 #include "../core/region.hpp"
 #include "../core/types.hpp"
 #include "../window/panelinterface.hpp"
 #include "../window/proxywindow.hpp"
 #include "cocoa.hpp"
-#include <qloggingcategory.h>
-#include "../core/logcat.hpp"
 
 namespace {
 QS_LOGGING_CATEGORY(logMacPanel, "quickshell.macos.panel", QtWarningMsg);
@@ -173,12 +173,13 @@ void MacPanelWindow::onPolished() {
 		auto transparent = this->mMask != nullptr && mask.isEmpty();
 		this->window->setFlag(Qt::WindowTransparentForInput, transparent);
 
-		qCDebug(logMacPanel) << "Input mask for" << this->window << "is" << mask.boundingRect()
-		                     << "in" << mask.rectCount() << "rects, transparent:" << transparent;
+		qCDebug(logMacPanel) << "Input mask for" << this->window << "is" << mask.boundingRect() << "in"
+		                     << mask.rectCount() << "rects, transparent:" << transparent;
 
 		// A window that had a region and now takes no input at all has to be told
 		// so again: dropping the region would otherwise leave it catching the mouse.
-		if (this->mMask == nullptr || transparent) qs::macos::clearInputRegion(this->window, transparent);
+		if (this->mMask == nullptr || transparent)
+			qs::macos::clearInputRegion(this->window, transparent);
 		else qs::macos::setInputRegion(this->window, mask);
 
 		this->pendingPolish.inputMask = false;
@@ -277,10 +278,12 @@ void MacPanelWindow::updateFocus() {
 		this->holdsFocus = true;
 		qs::macos::takeFocus(this->window);
 		this->window->requestActivate();
-	} else if (this->holdsFocus) {
+	} else if (this->holdsFocus || refuses) {
+		// Also when the keyboard was never asked for: a panel that takes it on
+		// demand gets it by being clicked, and would keep it after it stops
+		// wanting it, leaving the application in front unable to be typed into.
 		this->holdsFocus = false;
-		qs::macos::releaseFocus(this->window);
-		this->window->requestUpdate();
+		if (qs::macos::releaseFocus(this->window)) this->window->requestUpdate();
 	}
 }
 
@@ -380,8 +383,8 @@ void MacPanelWindow::updateDimensions(bool propagate) {
 		geometry.setHeight(this->implicitHeight());
 	}
 
-	qCDebug(logMacPanel) << "Placing" << this->window << "at" << geometry << "within" << screenGeometry
-	                     << "exclusion mode" << this->bExclusionMode.value();
+	qCDebug(logMacPanel) << "Placing" << this->window << "at" << geometry << "within"
+	                     << screenGeometry << "exclusion mode" << this->bExclusionMode.value();
 
 	this->window->setGeometry(geometry);
 	if (propagate) MacPanelStack::instance()->updateLowerDimensions(this);

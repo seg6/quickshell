@@ -11,8 +11,19 @@
 #include <qtenvironmentvariables.h>
 #include <unistd.h>
 #ifdef __APPLE__
+#include <array>
+
+#include <crt_externs.h>
+#include <mach-o/dyld.h>
+#include <spawn.h>
 #include <sys/resource.h>
 #include <sys/syslimits.h>
+
+// Not in the public headers. Present since macOS 10.8 and used by launchd for
+// the ProcessType key of a job.
+extern "C" int posix_spawnattr_setprocesstype_np(posix_spawnattr_t* attributes, int type)
+    __attribute__((weak_import));
+constexpr int PROC_TYPE_APP_DEFAULT = 0x00000100;
 #endif
 
 #include "../core/instanceinfo.hpp"
@@ -95,6 +106,40 @@ void raiseFileLimit() {
 	limit.rlim_cur = wanted;
 	setrlimit(RLIMIT_NOFILE, &limit);
 }
+
+// macOS schedules a process by how it was started. Only one started as an
+// application gets its wakeups on time: from a terminal, over ssh or from a
+// launch agent without a process type, they are coalesced to save power and
+// frames arrive up to 50 ms late. The type is fixed when a process is spawned,
+// so the shell replaces itself with a copy that was spawned as an application.
+//
+// This does not make up for everything. What the shell was started by still
+// counts: see the note on QSG_NO_VSYNC in launch.cpp, and BUILD.md for how to
+// start it so that neither is needed.
+void becomeApplication(char** argv) {
+	constexpr auto* MARKER = "__QUICKSHELL_APP_TYPE";
+	if (qEnvironmentVariableIsSet(MARKER)) return;
+	if (posix_spawnattr_setprocesstype_np == nullptr) return;
+
+	posix_spawnattr_t attributes;
+	if (posix_spawnattr_init(&attributes) != 0) return;
+
+	// Replace this process instead of starting another one, which keeps the
+	// process id, the open files and whoever is waiting for the shell to exit.
+	posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETEXEC);
+	posix_spawnattr_setprocesstype_np(&attributes, PROC_TYPE_APP_DEFAULT);
+
+	auto path = std::array<char, PATH_MAX> {};
+	auto size = static_cast<uint32_t>(path.size());
+
+	if (_NSGetExecutablePath(path.data(), &size) == 0) {
+		qputenv(MARKER, "1");
+		// Only returns if it failed, in which case the shell carries on as it is.
+		posix_spawn(nullptr, path.data(), nullptr, &attributes, argv, *_NSGetEnviron());
+	}
+
+	posix_spawnattr_destroy(&attributes);
+}
 #endif
 
 } // namespace
@@ -144,6 +189,7 @@ int main(int argc, char** argv) {
 #endif
 
 #ifdef __APPLE__
+	becomeApplication(argv);
 	raiseFileLimit();
 #endif
 

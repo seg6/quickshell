@@ -1,9 +1,11 @@
 #include "proxywindow.hpp"
 #include <functional>
+#include <memory>
 
 #include <private/qquickwindow_p.h>
 #include <qcontainerfwd.h>
 #include <qcoreevent.h>
+#include <qelapsedtimer.h>
 #include <qevent.h>
 #include <qguiapplication.h>
 #include <qlogging.h>
@@ -205,6 +207,58 @@ void ProxyWindowBase::connectWindow() {
 	}
 
 	this->window->setProxy(this);
+
+	// Frame timing as the window presents it, for telling how smoothly a
+	// configuration really runs. Counted on the render thread and reported
+	// every two seconds, so that measuring does not get in the way of rendering.
+	if (qEnvironmentVariableIsSet("QS_FRAME_STATS")) {
+		struct Stats {
+			QElapsedTimer sinceFrame;
+			QElapsedTimer sinceReport;
+			qint64 worst = 0;
+			int frames = 0;
+			int late = 0;
+		};
+
+		auto stats = std::make_shared<Stats>();
+		auto* window = this->window;
+
+		QObject::connect(
+		    window,
+		    &QQuickWindow::frameSwapped,
+		    window,
+		    [stats, window] {
+			    if (!stats->sinceReport.isValid()) {
+				    stats->sinceReport.start();
+				    stats->sinceFrame.start();
+				    return;
+			    }
+
+			    auto interval = stats->sinceFrame.nsecsElapsed();
+			    stats->sinceFrame.start();
+			    stats->frames++;
+			    stats->worst = std::max(stats->worst, interval);
+
+			    // Longer than one and a half refreshes of the screen it is on.
+			    auto rate = window->screen() ? window->screen()->refreshRate() : 60.0;
+			    if (static_cast<double>(interval) > 1.5e9 / rate) stats->late++;
+
+			    auto elapsed = stats->sinceReport.nsecsElapsed();
+			    if (elapsed < 2'000'000'000) return;
+
+			    qInfo().nospace() << "Frame stats " << window->width() << "x" << window->height() << ": "
+			                      << qRound(stats->frames * 1e9 / static_cast<double>(elapsed))
+			                      << " fps, " << stats->late << " late of " << stats->frames << ", worst "
+			                      << stats->worst / 1'000'000 << " ms, screen " << rate << " Hz";
+
+			    stats->sinceReport.start();
+			    stats->worst = 0;
+			    stats->frames = 0;
+			    stats->late = 0;
+		    },
+		    Qt::DirectConnection
+		);
+	}
 
 	// clang-format off
 	QObject::connect(this->window, &QWindow::visibilityChanged, this, &ProxyWindowBase::onVisibleChanged);

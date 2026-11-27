@@ -248,10 +248,12 @@ int launch(const LaunchArgs& args, char** argv) {
 	// some reason. See QTBUG-126099 for details.
 
 #ifdef __APPLE__
-	// Each window otherwise waits for the display to refresh when it presents a
-	// frame, one after another, so a shell with four windows on screen animates at
-	// a quarter of the display's rate. Qt already paces frames to the display on
-	// macOS, which makes the wait unnecessary.
+	// Started by ssh or by a launch agent that is not marked interactive, each
+	// window waits for the display to refresh when it presents a frame, one
+	// after another, and four windows on screen animate at a quarter of the
+	// display's rate (measured: 27 fps on a 120 Hz display, 98 without the wait).
+	// Started as an application the wait costs nothing, and neither does leaving
+	// it out, as Qt paces frames to the display by itself on macOS.
 	if (!qEnvironmentVariableIsSet("QSG_NO_VSYNC")) qputenv("QSG_NO_VSYNC", "1");
 #endif
 

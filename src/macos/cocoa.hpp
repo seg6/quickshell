@@ -42,7 +42,8 @@ void configurePanel(QWindow* window, const PanelOptions& options);
 // Gives the window the keyboard without activating this application, and gives
 // it up again.
 void takeFocus(QWindow* window);
-void releaseFocus(QWindow* window);
+// Returns whether the window had the keyboard.
+bool releaseFocus(QWindow* window);
 
 // Blurs what is behind the window. A radius of 0 removes the blur. Uses a private
 // window server call, and does nothing if macOS ever stops providing it.

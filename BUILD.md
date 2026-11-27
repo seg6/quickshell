@@ -238,6 +238,18 @@ ad hoc signature does on every build.
 Dependencies: none beyond the base dependencies. With Homebrew: `cmake`, `ninja`, `qt`, `cli11`
 and `-DCMAKE_PREFIX_PATH=$(brew --prefix)`.
 
+#### Starting the shell on macOS
+
+macOS gives a process timely wakeups according to what started it, and a shell
+needs them to animate at the display's refresh rate. Started as an application
+(`open -a Quickshell.app --args ...`) or by a launch agent with
+`ProcessType` set to `Interactive`, it presents every frame of a 120 Hz display.
+Started over ssh or by a launch agent without that key it runs, but drops
+frames. Quickshell compensates for part of this by itself.
+
+Set `QS_FRAME_STATS=1` to have each window log its frame rate, the number of
+late frames and the longest gap between frames every two seconds.
+
 ### i3/Sway
 Enables i3 and Sway specific features, does not have any dependency on Wayland or x11.
 
