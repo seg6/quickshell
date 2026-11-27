@@ -348,7 +348,7 @@ void AeroSpaceIpc::applyWorkspaces(const QByteArray& json) {
 		emit this->focusedWorkspaceChanged();
 	}
 
-	auto* focusedMonitor = focused ? focused->mMonitor : nullptr;
+	auto* focusedMonitor = focused ? focused->mMonitor.data() : nullptr;
 	if (focusedMonitor != this->mFocusedMonitor) {
 		this->mFocusedMonitor = focusedMonitor;
 		emit this->focusedMonitorChanged();

@@ -5,6 +5,7 @@
 #include <qcontainerfwd.h>
 #include <qjsonobject.h>
 #include <qobject.h>
+#include <qpointer.h>
 #include <qprocess.h>
 #include <qqmlintegration.h>
 #include <qstring.h>
@@ -52,7 +53,9 @@ private:
 	qint32 mId;
 	QString mName;
 	bool mFocused = false;
-	AeroSpaceWorkspace* mActiveWorkspace = nullptr;
+	// Workspaces, windows and monitors are refreshed separately, so what one
+	// points to may be gone before it is told. These go null instead of dangling.
+	QPointer<AeroSpaceWorkspace> mActiveWorkspace;
 
 	friend class AeroSpaceIpc;
 };
@@ -96,7 +99,7 @@ private:
 	QString mName;
 	bool mFocused = false;
 	bool mActive = false;
-	AeroSpaceMonitor* mMonitor = nullptr;
+	QPointer<AeroSpaceMonitor> mMonitor;
 	qint32 mWindowCount = 0;
 
 	friend class AeroSpaceIpc;
@@ -154,7 +157,7 @@ private:
 	QString mAppName;
 	QString mAppId;
 	qint64 mPid = 0;
-	AeroSpaceWorkspace* mWorkspace = nullptr;
+	QPointer<AeroSpaceWorkspace> mWorkspace;
 	QString mLayout;
 	bool mFocused = false;
 
@@ -245,9 +248,9 @@ private:
 	ObjectModel<AeroSpaceWorkspace> mWorkspaces {this};
 	ObjectModel<AeroSpaceWindow> mWindows {this};
 	ObjectModel<AeroSpaceMonitor> mMonitors {this};
-	AeroSpaceWorkspace* mFocusedWorkspace = nullptr;
-	AeroSpaceWindow* mFocusedWindow = nullptr;
-	AeroSpaceMonitor* mFocusedMonitor = nullptr;
+	QPointer<AeroSpaceWorkspace> mFocusedWorkspace;
+	QPointer<AeroSpaceWindow> mFocusedWindow;
+	QPointer<AeroSpaceMonitor> mFocusedMonitor;
 };
 
 ///! AeroSpace window manager integration.
