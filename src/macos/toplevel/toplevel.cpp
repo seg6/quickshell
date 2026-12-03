@@ -139,6 +139,8 @@ UntypedObjectModel* ToplevelManagerQml::toplevels() {
 	return &ToplevelManager::instance()->toplevels;
 }
 
+void ToplevelManagerQml::expectChange() { ToplevelManager::instance()->expectChange(); }
+
 Toplevel* ToplevelManagerQml::activeToplevel() {
 	return ToplevelManager::instance()->activeToplevel;
 }

@@ -129,6 +129,12 @@ public:
 	[[nodiscard]] static UntypedObjectModel* toplevels();
 	[[nodiscard]] static Toplevel* activeToplevel();
 
+	/// Look at the windows again now, and every frame for a short while after.
+	///
+	/// For a window manager's integration to call when it learns that windows
+	/// are about to move, so the list follows without waiting for its next look.
+	Q_INVOKABLE static void expectChange();
+
 signals:
 	void activeToplevelChanged();
 };
