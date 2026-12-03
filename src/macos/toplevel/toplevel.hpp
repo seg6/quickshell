@@ -90,6 +90,9 @@ public:
 	ObjectModel<Toplevel> toplevels {this};
 	Toplevel* activeToplevel = nullptr;
 
+	/// Look every frame for a while, as when windows were seen moving.
+	void expectChange();
+
 public slots:
 	void refresh();
 

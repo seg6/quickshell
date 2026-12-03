@@ -1,5 +1,8 @@
 #include "aerospace.hpp"
 #include <algorithm>
+#include <array>
+#include <cstddef>
+#include <memory>
 #include <functional>
 #include <utility>
 
@@ -23,6 +26,7 @@
 #include "../../core/logcat.hpp"
 #include "../../core/model.hpp"
 #include "../../core/qmlscreen.hpp"
+#include "../toplevel/toplevel.hpp"
 
 namespace qs::aerospace {
 
@@ -111,12 +115,14 @@ AeroSpaceIpc::AeroSpaceIpc(): program(findProgram()) {
 	this->retryTimer.setInterval(3000);
 	QObject::connect(&this->retryTimer, &QTimer::timeout, this, &AeroSpaceIpc::startEventStream);
 
+	// Only windows change without an event, so only they are asked for again.
 	this->pollTimer.setInterval(2000);
-	QObject::connect(&this->pollTimer, &QTimer::timeout, this, &AeroSpaceIpc::refresh);
+	QObject::connect(&this->pollTimer, &QTimer::timeout, this, &AeroSpaceIpc::refreshWindows);
 
-	// Events tend to arrive in bursts, one refresh covers all of them.
+	// Events arrive in bursts. What is read in one go is covered by one refresh,
+	// which starts at once; a refresh already under way is followed by another.
 	this->refreshDebounce.setSingleShot(true);
-	this->refreshDebounce.setInterval(30);
+	this->refreshDebounce.setInterval(0);
 	QObject::connect(&this->refreshDebounce, &QTimer::timeout, this, &AeroSpaceIpc::refresh);
 
 	if (this->program.isEmpty()) {
@@ -187,29 +193,42 @@ void AeroSpaceIpc::onEventOutput() {
 		event.mData = object;
 		emit this->rawEvent(&event);
 
+		this->foretell(name, object);
+
+		// What the event moved is about to move on screen too.
+		qs::macos::toplevel::ToplevelManager::instance()->expectChange();
 		this->refreshDebounce.start();
 	}
+}
+
+void AeroSpaceIpc::ask(
+    const QStringList& arguments,
+    std::function<void(bool ok, const QByteArray& output)> callback
+) {
+	auto* process = new QProcess(this);
+	auto answered = std::make_shared<bool>(false);
+	auto answer = [process, answered, callback = std::move(callback)](bool ok) {
+		if (*answered) return;
+		*answered = true;
+		callback(ok, ok ? process->readAllStandardOutput() : QByteArray());
+		process->deleteLater();
+	};
+
+	QObject::connect(process, &QProcess::finished, this, [answer](int exitCode) {
+		answer(exitCode == 0);
+	});
+	QObject::connect(process, &QProcess::errorOccurred, this, [answer] { answer(false); });
+
+	process->start(this->program, arguments);
 }
 
 void AeroSpaceIpc::query(
     const QStringList& arguments,
     std::function<void(const QByteArray&)> callback
 ) {
-	auto* process = new QProcess(this);
-
-	QObject::connect(
-	    process,
-	    &QProcess::finished,
-	    this,
-	    [process, callback = std::move(callback)](int exitCode) {
-		    if (exitCode == 0) callback(process->readAllStandardOutput());
-		    process->deleteLater();
-	    }
-	);
-
-	QObject::connect(process, &QProcess::errorOccurred, process, &QObject::deleteLater);
-
-	process->start(this->program, arguments);
+	this->ask(arguments, [callback = std::move(callback)](bool ok, const QByteArray& output) {
+		if (ok) callback(output);
+	});
 }
 
 void AeroSpaceIpc::dispatch(const QStringList& arguments) {
@@ -219,42 +238,75 @@ void AeroSpaceIpc::dispatch(const QStringList& arguments) {
 	this->query(arguments, [this](const QByteArray&) { this->refreshDebounce.start(); });
 }
 
+namespace {
+const QStringList MONITORS = {"list-monitors", "--json", "--format", "%{monitor-id}%{monitor-name}"};
+const QStringList WORKSPACES = {
+    "list-workspaces",
+    "--all",
+    "--json",
+    "--format",
+    "%{workspace}%{monitor-id}%{workspace-is-focused}%{workspace-is-visible}",
+};
+const QStringList FOCUSED = {"list-windows", "--focused", "--json", "--format", "%{window-id}"};
+const QStringList WINDOWS = {
+    "list-windows",
+    "--all",
+    "--json",
+    "--format",
+    "%{window-id}%{app-name}%{app-bundle-id}%{app-pid}%{window-title}%{workspace}%{window-layout}",
+};
+} // namespace
+
 void AeroSpaceIpc::refresh() {
 	if (this->program.isEmpty()) return;
 
-	// Monitors first and windows last, as each refers to the one before.
-	this->query(
-	    {"list-monitors", "--json", "--format", "%{monitor-id}%{monitor-name}"},
-	    [this](const QByteArray& monitors) {
-		    this->applyMonitors(monitors);
+	if (this->refreshing) {
+		this->refreshWanted = true;
+		return;
+	}
 
-		    this->query(
-		        {"list-workspaces",
-						 "--all",
-						 "--json",
-						 "--format",
-						 "%{workspace}%{monitor-id}%{workspace-is-focused}%{workspace-is-visible}"},
-		        [this](const QByteArray& workspaces) {
-			        this->applyWorkspaces(workspaces);
+	this->refreshing = true;
+	this->refreshWanted = false;
 
-			        this->query(
-			            {"list-windows", "--focused", "--json", "--format", "%{window-id}"},
-			            [this](const QByteArray& focused) { this->applyFocusedWindow(focused); }
-			        );
+	// All four are asked at once and applied together: monitors first and windows
+	// last, as each refers to the one before, and nothing sees half of a change.
+	struct Answers {
+		std::array<QByteArray, 4> output;
+		int waiting = 4;
+		bool ok = true;
+	};
 
-			        this->query(
-			            {"list-windows",
-									 "--all",
-									 "--json",
-									 "--format",
-									 "%{window-id}%{app-name}%{app-bundle-id}%{app-pid}%{window-title}%{workspace}"
-									 "%{window-layout}"},
-			            [this](const QByteArray& windows) { this->applyWindows(windows); }
-			        );
-		        }
-		    );
-	    }
-	);
+	auto answers = std::make_shared<Answers>();
+	const std::array<const QStringList*, 4> questions = {&MONITORS, &WORKSPACES, &FOCUSED, &WINDOWS};
+
+	for (size_t i = 0; i != questions.size(); ++i) {
+		this->ask(*questions.at(i), [this, answers, i](bool ok, const QByteArray& output) {
+			// No window in focus is an error to the command, not to the refresh.
+			if (ok || i == 2) answers->output.at(i) = output;
+			else answers->ok = false;
+
+			if (--answers->waiting != 0) return;
+
+			if (answers->ok) {
+				this->applyMonitors(answers->output.at(0));
+				this->applyWorkspaces(answers->output.at(1));
+				this->applyFocusedWindow(answers->output.at(2));
+				this->applyWindows(answers->output.at(3));
+			}
+
+			this->refreshing = false;
+			if (this->refreshWanted) this->refresh();
+		});
+	}
+}
+
+void AeroSpaceIpc::refreshWindows() {
+	if (this->program.isEmpty() || this->refreshing) return;
+
+	this->query(WINDOWS, [this](const QByteArray& windows) {
+		// A full refresh that started since has newer answers on the way.
+		if (!this->refreshing) this->applyWindows(windows);
+	});
 }
 
 AeroSpaceWorkspace* AeroSpaceIpc::findWorkspace(const QString& name) const {
@@ -328,6 +380,11 @@ void AeroSpaceIpc::applyWorkspaces(const QByteArray& json) {
 		if (isFocused) focused = workspace;
 	}
 
+	this->settleFocus(focused);
+}
+
+// Brings monitors and what is in focus in line with the workspaces.
+void AeroSpaceIpc::settleFocus(AeroSpaceWorkspace* focused) {
 	for (auto* monitor: this->mMonitors.valueList()) {
 		AeroSpaceWorkspace* active = nullptr;
 		for (auto* workspace: this->mWorkspaces.valueList()) {
@@ -355,6 +412,50 @@ void AeroSpaceIpc::applyWorkspaces(const QByteArray& json) {
 	}
 
 	emit this->stateChanged();
+}
+
+// An event says what came into focus, and the refresh that follows it takes as
+// long again as the change did. What the event alone settles is shown at once.
+void AeroSpaceIpc::foretell(const QString& event, const QJsonObject& data) {
+	if (event == "focused-workspace-changed" || event == "focused-monitor-changed"
+	    || event == "focus-changed")
+	{
+		auto* focused = this->findWorkspace(data.value("workspace").toString());
+
+		if (focused != nullptr && !focused->mFocused) {
+			for (auto* workspace: this->mWorkspaces.valueList()) {
+				auto isFocused = workspace == focused;
+				auto isActive = isFocused
+				             || (workspace->mActive && workspace->mMonitor != focused->mMonitor);
+
+				if (workspace->mFocused == isFocused && workspace->mActive == isActive) continue;
+				workspace->mFocused = isFocused;
+				workspace->mActive = isActive;
+				emit workspace->changed();
+			}
+
+			this->settleFocus(focused);
+		}
+	}
+
+	if (event == "focus-changed") {
+		auto id = data.value("windowId").toInteger(-1);
+		this->focusedWindowId = id;
+		AeroSpaceWindow* focused = nullptr;
+
+		for (auto* window: this->mWindows.valueList()) {
+			auto isFocused = window->id() == id;
+			if (isFocused) focused = window;
+			if (window->mFocused == isFocused) continue;
+			window->mFocused = isFocused;
+			emit window->changed();
+		}
+
+		if (focused != this->mFocusedWindow) {
+			this->mFocusedWindow = focused;
+			emit this->focusedWindowChanged();
+		}
+	}
 }
 
 void AeroSpaceIpc::applyFocusedWindow(const QByteArray& json) {

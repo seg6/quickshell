@@ -54,6 +54,11 @@ ToplevelManager::ToplevelManager() {
 	this->refresh();
 }
 
+void ToplevelManager::expectChange() {
+	this->pace(true);
+	this->refresh();
+}
+
 void ToplevelManager::pace(bool changed) {
 	if (changed) this->sinceChange.start();
 	auto fast = this->sinceChange.isValid() && this->sinceChange.elapsed() < FAST_FOR;

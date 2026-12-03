@@ -231,6 +231,13 @@ private:
 	void startEventStream();
 	void setAvailable(bool available);
 	void query(const QStringList& arguments, std::function<void(const QByteArray&)> callback);
+	void ask(
+	    const QStringList& arguments,
+	    std::function<void(bool ok, const QByteArray& output)> callback
+	);
+	void refreshWindows();
+	void foretell(const QString& event, const QJsonObject& data);
+	void settleFocus(AeroSpaceWorkspace* focused);
 	void applyMonitors(const QByteArray& json);
 	void applyWorkspaces(const QByteArray& json);
 	void applyWindows(const QByteArray& json);
@@ -241,6 +248,8 @@ private:
 	QTimer retryTimer;
 	QTimer pollTimer;
 	QTimer refreshDebounce;
+	bool refreshing = false;
+	bool refreshWanted = false;
 	bool mAvailable = false;
 	QString mMode;
 	qint64 focusedWindowId = -1;
