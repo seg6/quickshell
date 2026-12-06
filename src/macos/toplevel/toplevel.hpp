@@ -28,7 +28,7 @@ class Toplevel: public QObject {
 	Q_OBJECT;
 	// clang-format off
 	/// The bundle identifier of the application, which matches @@Quickshell.DesktopEntry.id.
-	/// The window server's number for the window, which is also the id AeroSpace gives it.
+	/// The window server's number for the window.
 	Q_PROPERTY(quint32 id READ windowId CONSTANT);
 	Q_PROPERTY(QString appId READ appId CONSTANT);
 	/// The name of the application.

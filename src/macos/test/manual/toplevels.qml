@@ -4,7 +4,7 @@ import Quickshell.Macos
 import Quickshell.WindowManager
 
 // Logs other applications' windows, and the workspaces the generic
-// WindowManager module reports (AeroSpace's, or macOS's own spaces).
+// WindowManager module reports (macOS's own spaces).
 ShellRoot {
 	// The window manager starts reporting shortly after it is first asked.
 	Timer {
