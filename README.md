@@ -1,4 +1,9 @@
 # Quickshell
+
+> [!NOTE]
+> This is an unofficial fork that adds a macOS (Cocoa) backend, on the `macos`
+> branch. It is not affiliated with upstream Quickshell; build it as described
+> in [BUILD.md](BUILD.md#macos). Issues are disabled here.
 See the [website](https://quickshell.outfoxxed.me) for more information
 and installation instructions.
 
