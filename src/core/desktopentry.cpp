@@ -365,6 +365,12 @@ void DesktopEntryScanner::run() {
 		this->scanDirectory(QDir(path), QString(), scanResults);
 	}
 
+#ifdef __APPLE__
+	for (const auto& bundle: qs::macos::applicationBundles()) {
+		if (auto data = qs::macos::parseAppBundle(QFileInfo(bundle))) scanResults.append(std::move(*data));
+	}
+#endif
+
 	QMetaObject::invokeMethod(
 	    this->manager,
 	    "onScanCompleted",

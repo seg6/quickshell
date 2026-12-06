@@ -22,6 +22,8 @@ QStringList applicationDirs() {
 	};
 }
 
+QStringList applicationBundles() { return {"/System/Library/CoreServices/Finder.app"}; }
+
 std::optional<ParsedDesktopEntryData> parseAppBundle(const QFileInfo& bundle) {
 	auto path = bundle.absoluteFilePath();
 	auto plistPath = path + "/Contents/Info.plist";
@@ -48,7 +50,9 @@ std::optional<ParsedDesktopEntryData> parseAppBundle(const QFileInfo& bundle) {
 	auto category = plist.value("LSApplicationCategoryType").toString();
 	if (!category.isEmpty()) data.categories.append(category);
 
-	data.noDisplay = plist.value("LSUIElement").toBool() || plist.value("LSBackgroundOnly").toBool();
+	// An agent (LSUIElement) has no Dock icon but is still opened by hand, like
+	// Screenshot; only an application with no interface at all is left out.
+	data.noDisplay = plist.value("LSBackgroundOnly").toBool();
 
 	data.entries.insert("Type", "Application");
 	data.entries.insert("Path", path);
