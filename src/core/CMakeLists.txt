@@ -61,6 +61,7 @@ target_link_libraries(quickshell-core PRIVATE Qt::Quick Qt::QuickPrivate Qt::Wid
 
 if (APPLE)
 	target_sources(quickshell-core PRIVATE desktopentry_macos.cpp)
+	target_link_libraries(quickshell-core PRIVATE "-framework CoreServices")
 endif()
 if (NOT APPLE)
 	target_link_libraries(quickshell-core PRIVATE PkgConfig::libdrm)

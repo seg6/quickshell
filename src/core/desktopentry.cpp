@@ -384,18 +384,20 @@ void DesktopEntryScanner::scanDirectory(
     const QString& idPrefix,
     QList<ParsedDesktopEntryData>& entries
 ) {
-	auto dirEntries = dir.entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot);
-
 #ifdef __APPLE__
-	// Applications are bundles, which are directories that are not descended into.
-	// Folders worth searching are listed in applicationDirs individually.
-	(void) idPrefix;
+	auto dirEntries = dir.entryInfoList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot);
 
 	for (auto& entry: dirEntries) {
-		if (!entry.isDir() || !entry.fileName().endsWith(".app")) continue;
-		if (auto data = qs::macos::parseAppBundle(entry)) entries.append(std::move(*data));
+		if (entry.fileName().startsWith('.')) continue;
+		if (entry.fileName().endsWith(".app")) {
+			if (auto data = qs::macos::parseAppBundle(entry)) entries.append(std::move(*data));
+		} else if (idPrefix.isEmpty() && !entry.isSymLink()) {
+			this->scanDirectory(QDir(entry.absoluteFilePath()), entry.fileName(), entries);
+		}
 	}
 #else
+	auto dirEntries = dir.entryInfoList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot);
+
 	for (auto& entry: dirEntries) {
 		if (entry.isDir()) {
 			auto subdirPrefix = idPrefix.isEmpty() ? entry.fileName() : idPrefix + '-' + entry.fileName();
